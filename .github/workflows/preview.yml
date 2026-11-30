@@ -32,7 +32,7 @@ jobs:
       - name: Build the site
         run: node tools/build-site.mjs --kit kit --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/site"
       - id: slug
-        run: echo "name=$(echo "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" | tr -c 'A-Za-z0-9._-\n' '-')" >> "$GITHUB_OUTPUT"
+        run: echo "name=$(echo "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" | tr -c 'A-Za-z0-9._\n-' '-')" >> "$GITHUB_OUTPUT"
       - id: upload
         uses: actions/upload-artifact@v4
         with:
