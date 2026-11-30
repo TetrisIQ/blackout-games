@@ -1,0 +1,46 @@
+name: Preview
+# Branch preview: builds the game library site for every branch (except main, which Pages publishes on release)
+# and attaches it as a downloadable artifact. Download, unzip, then `python -m http.server` in the folder to play.
+# GitHub Pages hosts a single site (Source: GitHub Actions), so a live URL per branch is not possible without
+# changing the Pages setup.
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/check.mjs
+      # The hub template comes from the kit repository (one hub for kit, Pages and previews).
+      - uses: actions/checkout@v4
+        with:
+          repository: TetrisIQ/blackout-tool
+          path: kit
+      - name: Build the site
+        run: node tools/build-site.mjs --kit kit --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/site"
+      - id: slug
+        run: echo "name=$(echo "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" | tr -c 'A-Za-z0-9._\n-' '-')" >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-${{ steps.slug.outputs.name }}
+          path: ${{ runner.temp }}/site
+          retention-days: 14
+      - run: |
+          {
+            echo "### Preview built for \`${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}\`"
+            echo "Download [preview-${{ steps.slug.outputs.name }}](${{ steps.upload.outputs.artifact-url }}), unzip and run \`python -m http.server\` inside it."
+          } >> "$GITHUB_STEP_SUMMARY"
