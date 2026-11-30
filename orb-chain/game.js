@@ -358,7 +358,8 @@ function insertShot(state, shot, i) {
   const hp = pointAt(state.track, hit.s);
   const ahead = (shot.x - hp.x) * Math.cos(hp.a) + (shot.y - hp.y) * Math.sin(hp.a) > 0;
   const k = ahead ? i : i + 1;
-  const ball = { c: shot.c, s: k < b.length ? b[k].s + D : b[k - 1].s - D, vs: 0, p: null, fx: 0, fy: 0 };
+  const nextSlot = k < b.length ? b[k].s + D : -Infinity;
+  const ball = { c: shot.c, s: ahead ? nextSlot : Math.max(hit.s - D, nextSlot), vs: 0, p: null, fx: 0, fy: 0 };
   ball.vs = ball.s;
   const slot = pointAt(state.track, ball.s);
   ball.fx = shot.x - slot.x;
@@ -454,7 +455,8 @@ function advance(state, dt) {
   state.fx = state.fx.filter((f) => f.age < 800);
   if (state.over) {
     if (state.lost) { // the chain rushes into the hole
-      for (const b of state.balls) b.s += 0.7 * dt;
+      const move = 0.7 * dt;
+      for (const b of state.balls) { b.s += move; b.vs += move; }
       state.balls = state.balls.filter((b) => b.s < state.track.len);
     }
     return;
@@ -471,6 +473,7 @@ function advance(state, dt) {
   state.freezeT = Math.max(0, state.freezeT - dt);
   if (state.intro && state.balls.length && state.balls[0].s >= introS(state.track)) state.intro = false;
   moveChain(state, dt);
+  if (state.balls.length) state.peak = Math.max(state.peak, state.balls[0].s / state.track.len);
   spawnBalls(state);
   moveShots(state, dt);
   const k = Math.min(1, (dt / 1000) * 16);
@@ -589,12 +592,24 @@ if (typeof module !== "undefined") {
 if (typeof document !== "undefined") {
   // --- Theme: follow the kit portal (data-theme on the page), else the saved kit choice, else the system ---
   const PAL = {};
+  const sprites = [];
+  const orbKey = (c) => c === STONE ? "orb-stone" : `orb-${c}`;
+  const spriteColors = [...Array.from({ length: MAX_COLORS }, (_, c) => orbKey(c)), orbKey(STONE),
+    "orb-glyph", "orb-shine", "orb-shade", "orb-outline", "orb-crack"];
   const root = document.documentElement;
   const systemDark = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
 
   function readPalette() {
     const cs = getComputedStyle(root);
-    for (const k of ["board", "line", "text", "muted", "accent", "overlay", "cell-a", "cell-b", "bg", "warn", "groove", "lane", "tunnel", "frog"]) PAL[k] = cs.getPropertyValue(`--${k}`).trim();
+    for (const k of spriteColors) {
+      const color = cs.getPropertyValue(`--${k}`).trim();
+      if (PAL[k] !== color) sprites.length = 0;
+      PAL[k] = color;
+    }
+    for (const k of ["board", "line", "text", "muted", "accent", "overlay", "warn", "groove", "lane", "tunnel", "frog",
+      "power-ring", "ink", "frog-outline", "frog-eye", "freeze-fill", "freeze-edge", "boss-mouth", "boss-flash"]) {
+      PAL[k] = cs.getPropertyValue(`--${k}`).trim();
+    }
   }
 
   let lastAuto = root.hasAttribute("data-theme-auto") ? root.getAttribute("data-theme") : null; // set by the page's head script
@@ -637,15 +652,14 @@ if (typeof document !== "undefined") {
     card: document.getElementById("screen-card"),
   };
   const bestKey = `${GAME_ID}:best`;
-  let best = Number(localStorage.getItem(bestKey) || 0);
-
-  const COLORS = ["#e74c3c", "#3d7be0", "#2ecc71", "#f1c40f", "#9b59b6", "#17b8b8"];
+  let best = 0;
+  try { best = Number(localStorage.getItem(bestKey)) || 0; } catch (e) { /* storage blocked */ }
+  let bestAtRoundStart = best;
   const WARNINGS = { rush: "Rush!", freeze: "Frozen!", stones: "Stones!" };
 
-  // --- Orb sprites: one per colour, drawn once ---
-  const sprites = [];
+  // --- Orb sprites: cached until the palette changes ---
   function glyph(g, c, k) {
-    g.fillStyle = g.strokeStyle = "rgba(255,255,255,0.78)";
+    g.fillStyle = g.strokeStyle = PAL["orb-glyph"];
     g.lineWidth = 1.8;
     g.beginPath();
     if (k === 0) g.arc(c, c, 2.6, 0, 7);
@@ -663,39 +677,40 @@ if (typeof document !== "undefined") {
     const g = cv.getContext("2d");
     g.scale(SCALE, SCALE);
     const c = R + 2;
-    const base = k === STONE ? "#7b8088" : COLORS[k];
+    const base = PAL[orbKey(k)];
     const grad = g.createRadialGradient(c - 4, c - 4, 1.5, c, c, R);
-    grad.addColorStop(0, "#ffffff");
+    grad.addColorStop(0, PAL["orb-shine"]);
     grad.addColorStop(0.28, base);
-    grad.addColorStop(1, "rgba(0,0,0,0.55)");
+    grad.addColorStop(1, PAL["orb-shade"]);
     g.fillStyle = base;
     g.beginPath(); g.arc(c, c, R, 0, 7); g.fill();
     g.fillStyle = grad;
     g.globalAlpha = 0.9;
     g.beginPath(); g.arc(c, c, R, 0, 7); g.fill();
     g.globalAlpha = 1;
-    g.strokeStyle = "rgba(0,0,0,0.4)";
+    g.strokeStyle = PAL["orb-outline"];
     g.lineWidth = 1;
     g.beginPath(); g.arc(c, c, R - 0.5, 0, 7); g.stroke();
     if (k === STONE) {
-      g.strokeStyle = "rgba(0,0,0,0.45)";
+      g.strokeStyle = PAL["orb-crack"];
       g.lineWidth = 1.5;
       g.beginPath(); g.moveTo(c - 6, c - 3); g.lineTo(c - 1, c); g.lineTo(c - 3, c + 6); g.moveTo(c - 1, c); g.lineTo(c + 6, c + 2); g.stroke();
     } else glyph(g, c, k);
     return cv;
   }
-  for (let k = 0; k < MAX_COLORS; k++) sprites[k] = makeSprite(k);
-  sprites[MAX_COLORS] = makeSprite(STONE);
-  const spriteOf = (c) => sprites[c === STONE ? MAX_COLORS : c];
+  function spriteOf(c) {
+    const i = c === STONE ? MAX_COLORS : c;
+    return sprites[i] || (sprites[i] = makeSprite(c));
+  }
 
   function drawOrb(x, y, c, p, scale = 1) {
     const size = 2 * R + 4;
     ctx.drawImage(spriteOf(c), x - (size * scale) / 2, y - (size * scale) / 2, size * scale, size * scale);
     if (p) {
-      ctx.strokeStyle = "#ffd34d";
+      ctx.strokeStyle = PAL["power-ring"];
       ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.arc(x, y, (R - 0.5) * scale, 0, 7); ctx.stroke();
-      ctx.fillStyle = ctx.strokeStyle = "#1c1c1c";
+      ctx.fillStyle = ctx.strokeStyle = PAL.ink;
       ctx.lineWidth = 2;
       ctx.beginPath();
       if (p === "slow") { ctx.fillRect(x - 4.5 * scale, y - 4.5 * scale, 3.2 * scale, 9 * scale); ctx.fillRect(x + 1.3 * scale, y - 4.5 * scale, 3.2 * scale, 9 * scale); }
@@ -719,7 +734,7 @@ if (typeof document !== "undefined") {
   function startRound() {
     round = { active: 0 };
     if (current) track("level_start", { world: WORLDS[current.world].id, level: current.level, boss: current.level === BOSS_LEVEL, difficulty: current.difficulty });
-    else track("game_start", { difficulty: settings.difficulty });
+    else track("game_start", { difficulty: state.cfg.difficulty });
   }
   function endRound() {
     if (!round) return;
@@ -730,23 +745,40 @@ if (typeof document !== "undefined") {
     if (current) {
       track("level_end", { world: WORLDS[current.world].id, level: current.level, boss: current.level === BOSS_LEVEL, difficulty: current.difficulty, outcome: state.won ? "won" : state.over ? "lost" : "abandoned", stars: roundStars, peak: Math.round(state.peak * 100), best_combo: state.stats.bestCombo, ...base });
     } else {
-      track("game_end", { difficulty: settings.difficulty, outcome: state.over ? "over" : "abandoned", best_combo: state.stats.bestCombo, ...base });
+      track("game_end", { difficulty: state.cfg.difficulty, outcome: state.over ? "over" : "abandoned", best_combo: state.stats.bestCombo, ...base });
     }
   }
 
   // --- Campaign progress and settings: saved in this browser ---
   const progressKey = `${GAME_ID}:progress`;
-  function loadProgress() {
+  function parseProgress(raw) {
     try {
-      const p = JSON.parse(localStorage.getItem(progressKey));
-      if (p && typeof p.stars === "object" && typeof p.best === "object") return p;
+      const p = JSON.parse(raw);
+      if (p?.stars && typeof p.stars === "object" && p.best && typeof p.best === "object") return p;
     } catch (e) { /* no saved progress */ }
     return blankProgress();
   }
-  function saveProgress() {
-    try { localStorage.setItem(progressKey, JSON.stringify(progress)); } catch (e) { /* storage full or blocked */ }
+  const progress = blankProgress();
+  try { Object.assign(progress, parseProgress(localStorage.getItem(progressKey))); } catch (e) { /* storage blocked */ }
+
+  async function saveProgress(world, level, stars, score, opened) {
+    try {
+      // Without a cross-tab lock, keep the result in memory rather than risk losing another tab's save.
+      if (!navigator.locks) return opened;
+      return await navigator.locks.request(progressKey, () => {
+        const saved = parseProgress(localStorage.getItem(progressKey));
+        const firstWin = level !== BOSS_LEVEL || !starsAt(saved, world, level);
+        recordResult(saved, world, level, stars, score);
+        localStorage.setItem(progressKey, JSON.stringify(saved));
+        for (const field of ["stars", "best"]) {
+          for (const [key, value] of Object.entries(saved[field])) {
+            progress[field][key] = Math.max(progress[field][key] || 0, value);
+          }
+        }
+        return opened && firstWin;
+      });
+    } catch (e) { return opened; /* storage full or blocked */ }
   }
-  const progress = loadProgress();
 
   const settingsKey = `${GAME_ID}:settings`;
   const settings = { difficulty: "normal" };
@@ -762,7 +794,7 @@ if (typeof document !== "undefined") {
   const helpKey = `${GAME_ID}:help`;
   const helpEl = (id) => document.getElementById(id);
   const demo = (html) => `<p class="demo">${html}</p>`;
-  const dot = (c, n = 1) => `<span style="color:${COLORS[c]}">${"&#9679;".repeat(n)}</span>`;
+  const dot = (c, n = 1) => `<span style="color:var(--${orbKey(c)})">${"&#9679;".repeat(n)}</span>`;
   const HELP = [
     {
       title: "Shoot the chain",
@@ -774,7 +806,7 @@ if (typeof document !== "undefined") {
       title: "Gaps and power-ups",
       html: `<p>When orbs pop, the part ahead of the gap <b>stops</b> while the rest rolls on. If the two ends have the same colour, they pop again: a <b>chain reaction</b> with a growing bonus.</p>
         ${demo(`${dot(1, 2)}<small>gap</small>${dot(1, 2)} <small>&rarr; pop</small>`)}
-        <p>Orbs with a <b style="color:#d4a017">golden ring</b> give power-ups when they pop: <b>slow</b> (pause icon), <b>back</b> (arrow, the chain rolls back) and <b>bomb</b>.</p>`,
+        <p>Orbs with a <b style="color:var(--help-gold)">golden ring</b> give power-ups when they pop: <b>slow</b> (pause icon), <b>back</b> (arrow, the chain rolls back) and <b>bomb</b>.</p>`,
     },
     {
       title: "Campaign",
@@ -793,6 +825,8 @@ if (typeof document !== "undefined") {
   let helpOpen = false;
   let helpIndex = 0;
   let pausedByHelp = false;
+  let helpReturnFocus = null;
+  const helpBackground = [document.querySelector("main"), els.screen];
 
   function helpPage(i) {
     helpIndex = Math.min(HELP.length - 1, Math.max(0, i));
@@ -807,6 +841,8 @@ if (typeof document !== "undefined") {
   function showHelp() {
     if (helpOpen) return;
     helpOpen = true;
+    helpReturnFocus = document.activeElement;
+    for (const el of helpBackground) el.inert = true;
     pausedByHelp = !paused;
     paused = true;
     helpEl("help").hidden = false;
@@ -817,6 +853,9 @@ if (typeof document !== "undefined") {
   function closeHelp() {
     helpOpen = false;
     helpEl("help").hidden = true;
+    for (const el of helpBackground) el.inert = false;
+    helpReturnFocus?.focus();
+    helpReturnFocus = null;
     try { localStorage.setItem(helpKey, "1"); } catch (e) { /* storage blocked */ }
     if (pausedByHelp && !screenName) paused = false;
   }
@@ -880,13 +919,13 @@ if (typeof document !== "undefined") {
     ctx.translate(FROG.x, FROG.y);
     ctx.rotate(a);
     ctx.fillStyle = PAL.frog;
-    ctx.strokeStyle = "rgba(0,0,0,0.35)";
+    ctx.strokeStyle = PAL["frog-outline"];
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(0, 0, 24, 0, 7); ctx.fill(); ctx.stroke();
     for (const side of [-1, 1]) {
-      ctx.fillStyle = "#f4f4ee";
+      ctx.fillStyle = PAL["frog-eye"];
       ctx.beginPath(); ctx.arc(8, side * 14, 6.5, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#1c1c1c";
+      ctx.fillStyle = PAL.ink;
       ctx.beginPath(); ctx.arc(10, side * 14, 3, 0, 7); ctx.fill();
     }
     ctx.restore();
@@ -897,8 +936,8 @@ if (typeof document !== "undefined") {
       drawOrb(FROG.x + Math.cos(a) * (MUZZLE - 2), FROG.y + Math.sin(a) * (MUZZLE - 2), state.cur, null, loaded);
     }
     if (state.freezeT > 0) {
-      ctx.fillStyle = "rgba(150, 210, 255, 0.55)";
-      ctx.strokeStyle = "rgba(255,255,255,0.8)";
+      ctx.fillStyle = PAL["freeze-fill"];
+      ctx.strokeStyle = PAL["freeze-edge"];
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(FROG.x, FROG.y, 34, 0, 7); ctx.fill(); ctx.stroke();
     }
@@ -931,13 +970,13 @@ if (typeof document !== "undefined") {
     ctx.save();
     ctx.translate(bs.x, bs.y);
     ctx.fillStyle = PAL.tunnel;
-    ctx.strokeStyle = "rgba(0,0,0,0.4)";
+    ctx.strokeStyle = PAL["orb-outline"];
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(0, 0, bs.r, 0, 7); ctx.fill(); ctx.stroke();
     ctx.fillStyle = PAL.accent;
     ctx.beginPath(); ctx.arc(-18, -22, 8, 0, 7); ctx.arc(18, -22, 8, 0, 7); ctx.fill();
     // mouth: dark and shut, or open and glowing while it can be hurt
-    ctx.fillStyle = bs.open ? PAL.warn : "#222";
+    ctx.fillStyle = bs.open ? PAL.warn : PAL["boss-mouth"];
     ctx.beginPath(); ctx.ellipse(0, 8, 17, bs.open ? 13 : 4, 0, 0, 7); ctx.fill();
     if (bs.open) {
       ctx.strokeStyle = PAL.warn;
@@ -946,7 +985,7 @@ if (typeof document !== "undefined") {
       ctx.beginPath(); ctx.arc(0, 0, bs.r + 6, 0, 7); ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    if (bs.flash > 0) { ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.beginPath(); ctx.arc(0, 0, bs.r, 0, 7); ctx.fill(); }
+    if (bs.flash > 0) { ctx.fillStyle = PAL["boss-flash"]; ctx.beginPath(); ctx.arc(0, 0, bs.r, 0, 7); ctx.fill(); }
     ctx.restore();
     if (bs.warn) {
       ctx.fillStyle = PAL.warn;
@@ -962,7 +1001,7 @@ if (typeof document !== "undefined") {
     for (const f of state.fx) {
       const u = f.age / 800;
       if (f.k === "pop") {
-        ctx.fillStyle = f.c === STONE ? "#7b8088" : COLORS[f.c];
+        ctx.fillStyle = PAL[orbKey(f.c)];
         ctx.globalAlpha = 1 - u;
         for (let i = 0; i < 6; i++) {
           const a = (i / 6) * Math.PI * 2 + 0.4;
@@ -1065,6 +1104,7 @@ if (typeof document !== "undefined") {
     const cfg = !current ? endlessConfig(settings.difficulty)
       : current.level === BOSS_LEVEL ? bossConfig(current.world, current.difficulty) : levelConfig(current.world, current.level, current.difficulty);
     state = createState(Math.random, cfg);
+    bestAtRoundStart = best;
     finished = false;
     roundStars = 0;
     paused = false;
@@ -1175,7 +1215,7 @@ if (typeof document !== "undefined") {
     const r = lastResult;
     if (r.endless) {
       return `<h2>Endless</h2>
-        <p class="sub">Score ${r.score}<br>Best ${best}${r.score >= best && r.score > 0 ? " · new record!" : ""}</p>
+        <p class="sub">Score ${r.score}<br>Best ${best}${r.newRecord ? " · new record!" : ""}</p>
         <div class="col">
           <button class="main" data-do="again">Play again</button>
           <button data-do="menu">Menu</button>
@@ -1183,12 +1223,12 @@ if (typeof document !== "undefined") {
     }
     const boss = r.level === BOSS_LEVEL;
     const name = boss ? WORLDS[r.world].boss.name : `${WORLDS[r.world].name} · Level ${r.level}`;
+    const next = r.stars > 0 ? nextTarget(r) : null;
     let msg;
-    if (boss) msg = r.won ? `${WORLDS[r.world].boss.name} falls!${r.opened ? " A new world opens." : ""}` : `${WORLDS[r.world].boss.name} stood its ground.`;
+    if (boss) msg = r.won ? `${name} falls!${!next ? " Campaign complete!" : r.opened ? " A new world opens." : ""}` : `${name} stood its ground.`;
     else if (!r.won) msg = "The chain reached the hole.";
     else if (r.stars < 3) msg = `Keep the chain's head below ${Math.round(state.cfg.starPeaks[r.stars - 1] * 100)}% of the track for another star.`;
     else msg = "Perfect!";
-    const next = r.stars > 0 ? nextTarget(r) : null;
     const lockedNote = r.stars === 0 && !boss ? `<p class="sub">Clear the level to open the next one.</p>` : "";
     const hint = r.stars > 0 && !boss && r.level === LEVELS_PER_WORLD && !next ? `<p class="sub">The boss opens at ${BOSS_STARS_NEEDED} ${STAR} in this world.</p>` : "";
     return `<h2>${name}</h2>
@@ -1206,13 +1246,17 @@ if (typeof document !== "undefined") {
     finished = true;
     saveBest();
     if (!current) {
-      lastResult = { endless: true, score: state.score };
+      lastResult = { endless: true, score: state.score, newRecord: state.score > 0 && state.score > bestAtRoundStart };
     } else {
       const stars = current.level === BOSS_LEVEL ? (state.won ? bossStarsFor(state.elapsed, state.cfg) : 0) : starsFor(state);
       const opened = recordResult(progress, current.world, current.level, stars, state.score);
-      saveProgress();
       roundStars = stars;
-      lastResult = { difficulty: current.difficulty, world: current.world, level: current.level, stars, score: state.score, won: state.won, opened };
+      const result = lastResult = { difficulty: current.difficulty, world: current.world, level: current.level, stars, score: state.score, won: state.won, opened };
+      saveProgress(result.world, result.level, stars, result.score, opened).then((savedOpened) => {
+        if (result.opened === savedOpened) return;
+        result.opened = savedOpened;
+        if (lastResult === result && screenName === "result") openScreen("result");
+      });
     }
     endRound();
     const shown = state;
@@ -1321,7 +1365,7 @@ if (typeof document !== "undefined") {
   document.getElementById("btn-restart").addEventListener("click", () => { if (!screenName) restart(); });
   els.levelsBtn.addEventListener("click", () => { if (!screenName) openLevels(); });
   document.getElementById("btn-menu").addEventListener("click", () => { if (!screenName) openScreen("menu"); });
-  window.addEventListener("pagehide", endRound);
+  window.addEventListener("pagehide", (e) => { if (!e.persisted) endRound(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden && !state.over) paused = true; });
 
   function frame(now) {
@@ -1333,6 +1377,7 @@ if (typeof document !== "undefined") {
       const dir = (held.has("arrowright") || held.has("d") ? 1 : 0) - (held.has("arrowleft") || held.has("a") ? 1 : 0);
       if (dir) turn(state, dir * AIM_SPEED * (dt / 1000));
       advance(state, dt);
+      refreshLoaded(state);
     } else if (state.over) advance(state, dt); // effects and the chain's last run into the hole
     if (state.over && !finished) finish();
     saveBest();

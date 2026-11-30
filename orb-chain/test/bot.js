@@ -31,8 +31,14 @@ function play(state, maxMs, { shoot = true, every = 0, noise = 0, rnd = seeded(9
   let t = 0;
   let next = 0;
   while (!state.over && t < maxMs) {
-    if (shoot && state.boss && state.boss.open && state.cool <= 0 && state.boss.flash <= 0) { g.aimAt(state, state.boss.x, state.boss.y); g.fire(state); }
-    else if (shoot && t >= next && state.cool <= 0 && state.shots.length === 0 && aimBot(state, rnd, noise, !every)) { g.fire(state); next = t + every; }
+    if (shoot && t >= next && state.cool <= 0) {
+      if (state.boss?.open && state.boss.flash <= 0) {
+        g.aimAt(state, state.boss.x, state.boss.y);
+        if (g.fire(state)) next = t + every;
+      } else if (state.shots.length === 0 && aimBot(state, rnd, noise, !every)) {
+        if (g.fire(state)) next = t + every;
+      }
+    }
     g.advance(state, 16);
     t += 16;
   }

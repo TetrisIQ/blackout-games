@@ -100,15 +100,47 @@ test("a shot of another colour is inserted and pushes the head side forward", ()
   for (let i = 1; i < s.balls.length; i++) assert.ok(s.balls[i - 1].s - s.balls[i].s >= g.D - 0.01);
 });
 
+test("a shot from behind fills the slot next to the hit orb across an open seam", () => {
+  const s = chain([1, 2, 3], 700);
+  s.balls[1].s -= 3 * g.D;
+  s.balls[2].s -= 3 * g.D;
+  const p = g.pointAt(s.track, 700);
+  s.shots.push({ c: 0, x: p.x - 8 * Math.cos(p.a), y: p.y - 8 * Math.sin(p.a), vx: 0, vy: 0 });
+  g.advance(s, 0);
+  assert.deepStrictEqual(s.balls.map(({ s }) => s), [700, 700 - g.D, 700 - 4 * g.D, 700 - 5 * g.D]);
+});
+
+test("a shot that removes the head does not erase its peak for the tick", () => {
+  const s = chain([1, 1, 2], 700);
+  const p = g.pointAt(s.track, 700);
+  s.shots.push({ c: 1, x: p.x - 3 * Math.cos(p.a), y: p.y - 3 * Math.sin(p.a), vx: 0, vy: 0 });
+  g.advance(s, 16);
+  assert.deepStrictEqual(s.balls.map(({ c }) => c), [2]);
+  assert.ok(s.peak > 700 / s.track.len, "counts head movement before the pop");
+});
+
+test("the losing chain advances visually and removes orbs at the hole", () => {
+  const s = chain([1, 2], 700);
+  s.over = s.lost = true;
+  s.balls[0].s = s.balls[0].vs = s.track.len - 2;
+  const tail = s.balls[1];
+  const before = tail.vs;
+  g.advance(s, 16);
+  assert.deepStrictEqual(s.balls, [tail]);
+  assert.ok(tail.vs > before && tail.vs === tail.s);
+  assert.strictEqual(s.elapsed, 0);
+});
+
 test("after a pop the head side waits and the tail closes the gap; matching colours at the seam chain-react", () => {
   const s = chain([1, 1, 2, 3, 2, 1, 1], 700);
   s.balls.splice(2, 3); // the middle is gone: 1,1 | 1,1
   s.cfg.count = s.spawned = 4;
-  const head = s.balls[0].s;
-  for (let i = 0; i < 300 && s.balls.length === 4; i++) g.advance(s, 16);
+  for (let i = 0; i < 300 && s.balls.length === 4; i++) {
+    g.advance(s, 16);
+    if (s.balls.length === 4) assert.strictEqual(s.balls[0].s, 700, "the head waits while the seam is open");
+  }
   assert.ok(s.balls.length < 4, "the seam popped");
   assert.ok(s.stats.bestCombo >= 1);
-  assert.strictEqual(head, 700);
 });
 
 test("a gap with different colours just closes, the head group stands still", () => {
@@ -325,12 +357,22 @@ test("a bot clears the first level on easy and normal; doing nothing loses", () 
 });
 
 test("every level ends: the bot wins or loses within ten minutes", () => {
-  for (let w = 0; w < 3; w++) {
-    for (const n of [1, 5, 10]) {
+  for (let w = 0; w < g.WORLDS.length; w++) {
+    for (let n = 1; n <= g.LEVELS_PER_WORLD; n++) {
       const s = play(g.createState(seeded(5 + n), g.levelConfig(w, n)), 600000);
       assert.ok(s.over, `world ${w} level ${n} ended`);
     }
   }
+});
+
+test("the boss bot keeps its cadence and shoots as soon as a freeze ends", () => {
+  const s = g.createState(seeded(), g.bossConfig(0));
+  s.spawned = s.cfg.count;
+  s.freezeT = 48;
+  Object.assign(s.boss, { open: true, timer: 10000, x: g.FROG.x + g.MUZZLE, y: g.FROG.y });
+  play(s, 640, { every: 650 });
+  assert.strictEqual(s.stats.shots, 1);
+  assert.strictEqual(s.boss.hp, s.boss.max - 1);
 });
 
 test("every boss can be beaten by a shooter that aims at the open mouth", () => {

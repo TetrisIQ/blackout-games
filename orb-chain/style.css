@@ -1,6 +1,13 @@
 /* Theme: follows the kit portal (it sets data-theme on the page); without it the saved kit choice or the system. */
 :root {
   color-scheme: light;
+  --orb-0: #e74c3c; --orb-1: #3d7be0; --orb-2: #2ecc71; --orb-3: #f1c40f; --orb-4: #9b59b6; --orb-5: #17b8b8;
+  --orb-stone: #7b8088; --orb-glyph: rgba(255, 255, 255, 0.78); --orb-shine: #fff;
+  --orb-shade: rgba(0, 0, 0, 0.55); --orb-outline: rgba(0, 0, 0, 0.4); --orb-crack: rgba(0, 0, 0, 0.45);
+  --power-ring: #ffd34d; --help-gold: #d4a017; --ink: #1c1c1c;
+  --frog-outline: rgba(0, 0, 0, 0.35); --frog-eye: #f4f4ee;
+  --freeze-fill: rgba(150, 210, 255, 0.55); --freeze-edge: rgba(255, 255, 255, 0.8);
+  --boss-mouth: #222; --boss-flash: rgba(255, 255, 255, 0.55);
   --bg: #eef2ec; --surface: #e2e8df; --text: #1f241e; --muted: #5d665b; --accent: #3f8f4f;
   --border: rgba(31, 36, 30, 0.28);
   --board: #f8faf5; --line: rgba(31, 36, 30, 0.1); --cell-a: #f1f4ec; --cell-b: #e3e9dc;
@@ -10,6 +17,7 @@
 
 :root[data-theme=dark] {
   color-scheme: dark;
+  --orb-1: #6197ef; --orb-4: #bb79d0;
   --bg: #161a15; --surface: #20261f; --text: #e8ede4; --muted: #99a495; --accent: #6fcf80;
   --border: rgba(232, 237, 228, 0.28);
   --board: #0e120d; --line: rgba(232, 237, 228, 0.08); --cell-a: #1a1f19; --cell-b: #141813;
@@ -20,6 +28,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
+    --orb-1: #6197ef; --orb-4: #bb79d0;
     --bg: #161a15; --surface: #20261f; --text: #e8ede4; --muted: #99a495; --accent: #6fcf80;
     --border: rgba(232, 237, 228, 0.28);
     --board: #0e120d; --line: rgba(232, 237, 228, 0.08); --cell-a: #1a1f19; --cell-b: #141813;
