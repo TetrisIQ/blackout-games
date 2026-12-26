@@ -150,6 +150,7 @@ test("a ball balanced on a flipper pivot does not stay there", () => {
 
 test("a ball cradled on a raised flipper is not nudged", () => {
   const s = at(100, 480);
+  s.flippers[0].angle = g.FLIPPERS[0].active; // already raised: a swinging flipper would hit the ball away
   run(s, 2.5, { left: true });
   assert.strictEqual(s.phase, "play");
   assert.strictEqual(s.still.nudged, false);
@@ -288,6 +289,15 @@ test("a ball dropping in from the top lane rolls through under the deck", () => 
   run(s, 0.2);
   assert.ok(s.ball.x < 160);
   assert.strictEqual(s.hidden, 0);
+});
+
+test("with both flippers raised a ball can still drain through the middle", () => {
+  const [left, right] = [0, 1].map((i) => g.flipperTip(i, g.FLIPPERS[i].active));
+  assert.ok(right.x - left.x - 2 * g.FLIPPERS[0].r > 2 * g.BALL_R + 3, "gap between the tips");
+  const s = at((left.x + right.x) / 2, 420);
+  s.flippers.forEach((f, i) => { f.angle = g.FLIPPERS[i].active; });
+  for (let i = 0; i < 2 / g.DT && s.ballsLeft === 3; i++) g.tick(s, { left: true, right: true });
+  assert.strictEqual(s.ballsLeft, 2);
 });
 
 test("long random play stays finite, inside the table and ends", () => {

@@ -98,8 +98,8 @@ const CAVE_SPEED = [380, 650];
 const FLIPPER_SPEED = 15.5; // rad/s
 const FLIPPER_MAX_KICK = 1250; // px/s: fastest ball a swinging flipper produces
 const FLIPPERS = [
-  { x: 77, y: 530, len: 88, r: 7, rest: deg(45), active: deg(-25), side: "left", z: 0 },
-  { x: 255, y: 530, len: 88, r: 7, rest: deg(135), active: deg(205), side: "right", z: 0 },
+  { x: 77, y: 530, len: 88, r: 7, rest: deg(45), active: deg(-38), side: "left", z: 0 },
+  { x: 255, y: 530, len: 88, r: 7, rest: deg(135), active: deg(218), side: "right", z: 0 },
   { x: 30, y: 172, len: 52, r: 5, rest: deg(30), active: deg(-30), side: "left", z: 1 },
 ];
 
