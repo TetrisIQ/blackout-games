@@ -484,7 +484,7 @@ if (typeof document !== "undefined") {
 
   function readPalette() {
     const cs = getComputedStyle(root);
-    for (const k of ["board", "text", "accent", "overlay", "rail-dark", "rail", "rail-light", "ball", "ball-dark", "flipper", "flipper-light", "bumper", "bumper-light", "target", "sling", "lamp", "deck", "deck-edge", "pad", "hole"]) PAL[k] = cs.getPropertyValue(`--t-${k}`).trim();
+    for (const k of ["board", "text", "accent", "overlay", "rail-dark", "rail", "rail-light", "ball", "ball-dark", "flipper", "flipper-light", "bumper", "bumper-light", "target", "sling", "lamp", "deck", "deck-edge", "pad", "hole", "cab", "cab-light"]) PAL[k] = cs.getPropertyValue(`--t-${k}`).trim();
   }
 
   let lastAuto = root.hasAttribute("data-theme-auto") ? root.getAttribute("data-theme") : null; // set by the page's head script
@@ -515,9 +515,44 @@ if (typeof document !== "undefined") {
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d");
   const scale = Math.min(3, window.devicePixelRatio || 1); // sharp on dense screens
-  canvas.width = W * scale;
-  canvas.height = H * scale;
+
+  // --- Camera: the logic is flat (x, y); the picture tilts that plane and gives everything a height h. ---
+  const TILT = deg(40);
+  const EYE = 900; // camera distance, also the focal length
+  const COS = Math.cos(TILT);
+  const SIN = Math.sin(TILT);
+  const RIM = 30; // cabinet walls above the playfield
+  const APRON = 62; // cabinet front below it
+  const DECK_H = 40; // height of the upper level
+  const raw = (x, y, h) => {
+    const v = y - H / 2;
+    const k = EYE / (EYE - v * SIN - h * COS);
+    return { x: (x - W / 2) * k, y: (v * COS - h * SIN) * k, k };
+  };
+  const LEGS = 60; // screen length of the front legs
+  const corners = [];
+  for (const x of [-16, W + 16]) for (const y of [-16, H + 16]) for (const h of [-APRON, RIM + 14]) corners.push(raw(x, y, h));
+  const minX = Math.min(...corners.map((p) => p.x)) - 6;
+  const minY = Math.min(...corners.map((p) => p.y)) - 2;
+  const VIEW_W = Math.ceil(Math.max(...corners.map((p) => p.x)) + 6 - minX);
+  const VIEW_H = Math.ceil(Math.max(...corners.map((p) => p.y)) + LEGS + 20 - minY);
+  const project = (x, y, h = 0) => {
+    const p = raw(x, y, h);
+    return { x: p.x - minX, y: p.y - minY, k: p.k };
+  };
+  canvas.width = Math.round(VIEW_W * scale);
+  canvas.height = Math.round(VIEW_H * scale);
+  canvas.style.aspectRatio = `${VIEW_W} / ${VIEW_H}`;
+  const layer = () => {
+    const c = document.createElement("canvas");
+    c.width = canvas.width;
+    c.height = canvas.height;
+    return c;
+  };
+  let back = null; // cached: legs, back wall, printed playfield, side walls
+  let front = null; // cached: side rails and cabinet front, above everything on the table
   const art = new Image(); // the printed playfield; until it has loaded the plain board colour shows
+  art.onload = () => { back = null; };
   art.src = "assets/playfield.svg";
   const calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const trail = []; // last ball positions
@@ -592,124 +627,200 @@ if (typeof document !== "undefined") {
     startRound();
   }
 
-  function line(s, color, width) {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.beginPath();
-    ctx.moveTo(s.x1, s.y1);
-    ctx.lineTo(s.x2, s.y2);
-    ctx.stroke();
+  let pen = ctx; // the layer being painted
+
+  function trace(points) {
+    pen.beginPath();
+    for (const [x, y, h] of points) {
+      const p = project(x, y, h);
+      pen.lineTo(p.x, p.y);
+    }
   }
 
-  function circle(x, y, r, fill) {
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = fill;
-    ctx.fill();
+  function poly(points, fill, stroke, width = 1) {
+    trace(points);
+    pen.closePath();
+    if (fill) {
+      pen.fillStyle = fill;
+      pen.fill();
+    }
+    if (stroke) {
+      pen.strokeStyle = stroke;
+      pen.lineWidth = width;
+      pen.stroke();
+    }
   }
 
-  // A lit sphere or dome: highlight at the upper left.
-  function shaded(x, y, r, light, dark) {
-    const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+  function line3(a, b, color, width) {
+    trace([a, b]);
+    pen.strokeStyle = color;
+    pen.lineWidth = width * project(a[0], a[1], a[2]).k;
+    pen.stroke();
+  }
+
+  // A flat circle on a plane at height h (an ellipse on screen).
+  function disc(x, y, h, r, fill) {
+    const p = project(x, y, h);
+    pen.beginPath();
+    pen.ellipse(p.x, p.y, r * p.k, r * p.k * COS, 0, 0, Math.PI * 2);
+    pen.fillStyle = fill;
+    pen.fill();
+  }
+
+  // A lit dome: highlight at the upper left.
+  function dome(x, y, h, r, light, dark) {
+    const p = project(x, y, h);
+    const R = r * p.k;
+    const g = pen.createRadialGradient(p.x - R * 0.35, p.y - R * 0.35, R * 0.1, p.x, p.y, R);
     g.addColorStop(0, light);
     g.addColorStop(1, dark);
-    circle(x, y, r, g);
+    disc(x, y, h, r, g);
+  }
+
+  function sphere(p, r, light, dark) {
+    const g = pen.createRadialGradient(p.x - r * 0.35, p.y - r * 0.4, r * 0.1, p.x, p.y, r);
+    g.addColorStop(0, light);
+    g.addColorStop(1, dark);
+    pen.beginPath();
+    pen.arc(p.x, p.y, r, 0, Math.PI * 2);
+    pen.fillStyle = g;
+    pen.fill();
+  }
+
+  // A standing cylinder from h0 to h1.
+  function cylinder(x, y, h0, h1, r, side, shine) {
+    const a = project(x, y, h0);
+    const b = project(x, y, h1);
+    const g = pen.createLinearGradient(a.x - r * a.k, 0, a.x + r * a.k, 0);
+    g.addColorStop(0, side);
+    g.addColorStop(0.35, shine);
+    g.addColorStop(1, side);
+    disc(x, y, h0, r, side);
+    pen.beginPath();
+    pen.moveTo(a.x - r * a.k, a.y);
+    pen.lineTo(b.x - r * b.k, b.y);
+    pen.lineTo(b.x + r * b.k, b.y);
+    pen.lineTo(a.x + r * a.k, a.y);
+    pen.closePath();
+    pen.fillStyle = g;
+    pen.fill();
   }
 
   function glow(color, blur) {
-    ctx.shadowColor = color;
-    ctx.shadowBlur = blur * scale;
+    pen.shadowColor = color;
+    pen.shadowBlur = blur * scale;
   }
 
-  function drawRails(z) {
-    const walls = WALLS.filter((w) => w.z === z);
-    for (const [color, width, dy] of [["rail-dark", 7, 1.5], ["rail", 4.5, 0], ["rail-light", 1.2, -0.8]]) {
-      for (const w of walls) line({ x1: w.x1, y1: w.y1 + dy, x2: w.x2, y2: w.y2 + dy }, PAL[color], width);
+  // A wall standing on a level: face plus a chrome top edge.
+  function wall(w, base, height) {
+    poly([[w.x1, w.y1, base], [w.x2, w.y2, base], [w.x2, w.y2, base + height], [w.x1, w.y1, base + height]], PAL["rail-dark"]);
+    poly([[w.x1, w.y1, base + height * 0.45], [w.x2, w.y2, base + height * 0.45], [w.x2, w.y2, base + height], [w.x1, w.y1, base + height]], PAL.rail);
+    line3([w.x1, w.y1, base + height], [w.x2, w.y2, base + height], PAL["rail-light"], 2);
+    for (const [x, y] of [[w.x1, w.y1], [w.x2, w.y2]]) {
+      cylinder(x, y, base, base + height + 2, 3, PAL["rail-dark"], PAL["rail-light"]);
+      dome(x, y, base + height + 2, 3, PAL["rail-light"], PAL.rail);
     }
-    for (const w of walls) for (const [x, y] of [[w.x1, w.y1], [w.x2, w.y2]]) shaded(x, y, 3.5, PAL["rail-light"], PAL["rail-dark"]); // posts
   }
 
-  function drawSlings() {
-    SLINGS.forEach((s, i) => {
-      const hit = state.cooldown.slings[i] > 0;
-      const bx = (s.x1 + s.x2) / 2 + (i ? 10 : -10); // back corner of the plastic, on the wall side
-      const by = (s.y1 + s.y2) / 2 + 7;
-      ctx.beginPath();
-      ctx.moveTo(s.x1, s.y1);
-      ctx.lineTo(s.x2, s.y2);
-      ctx.lineTo(bx, by);
-      ctx.closePath();
-      ctx.globalAlpha = hit ? 0.95 : 0.6;
-      ctx.fillStyle = PAL.sling;
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      if (hit) glow(PAL.lamp, 14);
-      line(s, hit ? PAL.lamp : PAL["rail-light"], hit ? 12 : SLING_R * 2);
-      ctx.shadowBlur = 0;
-      line(s, PAL.sling, 3);
-      for (const [x, y] of [[s.x1, s.y1], [s.x2, s.y2]]) shaded(x, y, 5, PAL["rail-light"], PAL["rail-dark"]);
-    });
-  }
-
-  function drawBumpers(z) {
-    BUMPERS.forEach((b, i) => {
-      if (b.z !== z) return;
-      const hit = state.cooldown.bumpers[i] > 0.15;
-      circle(b.x + 3, b.y + 4, b.r, PAL.overlay); // shadow
-      shaded(b.x, b.y, b.r, PAL["rail-light"], PAL["rail-dark"]); // metal skirt
-      if (hit) glow(PAL.lamp, 24);
-      shaded(b.x, b.y, b.r - (b.z ? 3 : 4), hit ? PAL["rail-light"] : PAL["bumper-light"], hit ? PAL.lamp : PAL.bumper);
-      ctx.shadowBlur = 0;
-      ctx.beginPath(); // star on the cap
-      for (let k = 0; k < 10; k++) {
-        const a = -Math.PI / 2 + (k * Math.PI) / 5;
-        const r = (k % 2 ? 4 : 10) * (b.z ? 0.65 : 1);
-        ctx.lineTo(b.x + r * Math.cos(a), b.y + r * Math.sin(a));
+  // --- Cached layers ---
+  function paintBack() {
+    back = layer();
+    pen = back.getContext("2d");
+    pen.setTransform(scale, 0, 0, scale, 0, 0);
+    pen.lineCap = "round";
+    // soft shadow on the floor of the room and the four legs
+    const feet = project(W / 2, H + 16, -APRON);
+    pen.save();
+    pen.translate(feet.x, feet.y + LEGS - 4);
+    pen.scale(1, 0.055);
+    const shade = pen.createRadialGradient(0, 0, 10, 0, 0, VIEW_W * 0.52);
+    shade.addColorStop(0, PAL.overlay);
+    shade.addColorStop(1, "transparent");
+    pen.fillStyle = shade;
+    pen.fillRect(-VIEW_W, -VIEW_W, VIEW_W * 2, VIEW_W * 2);
+    pen.restore();
+    const leg = (x, y, length, width) => {
+      const p = project(x, y, -APRON + 6);
+      const g = pen.createLinearGradient(p.x - width, 0, p.x + width, 0);
+      g.addColorStop(0, PAL["rail-dark"]);
+      g.addColorStop(0.4, PAL["rail-light"]);
+      g.addColorStop(1, PAL["rail-dark"]);
+      pen.fillStyle = g;
+      pen.beginPath();
+      pen.moveTo(p.x - width, p.y);
+      pen.lineTo(p.x + width, p.y);
+      pen.lineTo(p.x + width * 0.6, p.y + length);
+      pen.lineTo(p.x - width * 0.6, p.y + length);
+      pen.fill();
+      pen.fillStyle = PAL["rail-dark"];
+      pen.fillRect(p.x - width, p.y + length - 2, width * 2, 6);
+    };
+    for (const x of [22, W - 22]) leg(x, H - 130, LEGS * 0.8, 6);
+    for (const x of [4, W - 4]) leg(x, H + 12, LEGS, 9);
+    // back wall
+    poly([[-16, -16, -20], [W + 16, -16, -20], [W + 16, -16, RIM + 12], [-16, -16, RIM + 12]], PAL.cab, PAL["rail-light"], 1.5);
+    // the printed playfield, strip by strip into the tilted plane
+    poly([[0, 0, 0], [W, 0, 0], [W, H, 0], [0, H, 0]], PAL.board);
+    if (art.complete && art.naturalWidth) {
+      const flat = document.createElement("canvas");
+      flat.width = W * 3;
+      flat.height = H * 3;
+      flat.getContext("2d").drawImage(art, 0, 0, flat.width, flat.height);
+      for (let y = 0; y < H; y += 2) {
+        const top = project(0, y, 0);
+        const low = project(0, y + 2, 0);
+        const width = W * (top.k + low.k) / 2;
+        pen.drawImage(flat, 0, y * 3, W * 3, 6, VIEW_W / 2 - (VIEW_W / 2 - (top.x + low.x) / 2), top.y, width, low.y - top.y + 0.6);
       }
-      ctx.closePath();
-      ctx.fillStyle = hit ? PAL.bumper : PAL["rail-light"];
-      ctx.fill();
-    });
+    }
+    // inside faces of the cabinet walls
+    for (const x of [0, W]) {
+      poly([[x, 0, 0], [x, H, 0], [x, H, RIM], [x, 0, RIM]], PAL.cab);
+      line3([x, 0, RIM * 0.5], [x, H, RIM * 0.5], PAL.bumper, 2.5);
+    }
+    poly([[0, 0, 0], [W, 0, 0], [W, 0, RIM], [0, 0, RIM]], PAL.cab);
+    pen = ctx;
   }
 
-  function drawTargets() {
-    TARGETS.forEach((t, i) => {
-      const down = state.targets[i];
-      circle(t.x, t.y, t.r + 1.5, PAL["rail-dark"]);
-      if (down) {
-        circle(t.x, t.y, 3, PAL.lamp);
-        return;
-      }
-      glow(PAL.target, 8);
-      shaded(t.x, t.y, t.r, PAL["rail-light"], PAL.target);
-      ctx.shadowBlur = 0;
-    });
+  function paintFront() {
+    front = layer();
+    pen = front.getContext("2d");
+    pen.setTransform(scale, 0, 0, scale, 0, 0);
+    pen.lineCap = "round";
+    for (const [inner, outer] of [[0, -16], [W, W + 16]]) { // side rails of the cabinet
+      poly([[inner, -16, RIM], [outer, -16, RIM], [outer, H + 16, RIM], [inner, H + 16, RIM]], PAL["cab-light"]);
+      line3([inner, -16, RIM], [inner, H + 16, RIM], PAL.rail, 2);
+      line3([outer, -16, RIM], [outer, H + 16, RIM], PAL["rail-dark"], 2.5);
+    }
+    const face = [[-16, H + 16, RIM], [W + 16, H + 16, RIM], [W + 16, H + 16, -APRON], [-16, H + 16, -APRON]];
+    poly(face, PAL.cab, PAL["rail-light"], 2);
+    pen.save();
+    trace(face);
+    pen.clip();
+    for (let x = -40; x < W + 40; x += 34) poly([[x, H + 16, RIM], [x + 15, H + 16, RIM], [x + 45, H + 16, -APRON], [x + 30, H + 16, -APRON]], PAL["cab-light"]);
+    pen.restore();
+    // lockdown bar, coin door and start button
+    poly([[-16, H - 2, RIM], [W + 16, H - 2, RIM], [W + 16, H + 18, RIM], [-16, H + 18, RIM]], PAL["cab-light"], PAL.rail, 1.5);
+    const y = H + 16;
+    poly([[140, y, 10], [220, y, 10], [220, y, -46], [140, y, -46]], PAL["rail-dark"], PAL.rail, 2);
+    for (const x of [158, 190]) poly([[x, y, -4], [x + 12, y, -4], [x + 12, y, -30], [x, y, -30]], PAL.flipper, PAL["rail-light"], 1);
+    for (const x of [42, W - 42]) {
+      const p = project(x, y, -18);
+      sphere(p, 13 * p.k, PAL["rail-light"], PAL["rail-dark"]);
+      sphere(p, 9 * p.k, PAL["flipper-light"], PAL.flipper);
+    }
+    pen = ctx;
   }
 
-  function drawFlippers(z) {
-    state.flippers.forEach((f, i) => {
-      const { x, y, len, r, z: level } = FLIPPERS[i];
-      if (level !== z) return;
-      const bat = (base, end, color) => { // tapered bat: wide at the pivot, narrower at the tip
-        const tx = len;
-        ctx.beginPath();
-        ctx.arc(0, 0, base, Math.PI / 2, -Math.PI / 2);
-        ctx.arc(tx, 0, end, -Math.PI / 2, Math.PI / 2);
-        ctx.closePath();
-        ctx.fillStyle = color;
-        ctx.fill();
-      };
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(f.angle);
-      if (f.up) glow(PAL.flipper, 12);
-      bat(r + 3, r, PAL["rail-light"]); // rubber ring
-      ctx.shadowBlur = 0;
-      bat(r, r - 3, PAL.flipper);
-      line({ x1: 4, y1: 0, x2: len - 8, y2: 0 }, PAL["flipper-light"], 2);
-      ctx.restore();
-      shaded(x, y, 5, PAL["rail-light"], PAL["rail-dark"]);
-    });
+  // --- Things on the playfield ---
+  function chevron(x, y, angle, size, color) {
+    const c = Math.cos(angle);
+    const n = Math.sin(angle);
+    const at = (u, v) => [x + u * c - v * n, y + u * n + v * c, 1];
+    trace([at(-size, size * 0.6), at(0, -size * 0.5), at(size, size * 0.6)]);
+    pen.strokeStyle = color;
+    pen.lineWidth = 3.5;
+    pen.stroke();
   }
 
   // Lamps running up both sides of the table.
@@ -718,121 +829,44 @@ if (typeof document !== "undefined") {
     for (let k = 0; k < 15; k++) {
       const on = (k + step) % 3 === 0;
       if (on) glow(PAL.lamp, 8);
-      for (const x of [4.5, 355.5]) circle(x, 90 + k * 36, 2.2, on ? PAL.lamp : PAL["rail-dark"]);
-      ctx.shadowBlur = 0;
+      for (const x of [4.5, 355.5]) disc(x, 90 + k * 36, 1, 3, on ? PAL.lamp : PAL["rail-dark"]);
+      pen.shadowBlur = 0;
     }
-  }
-
-  function drawPlunger() {
-    const launch = state.phase === "launch";
-    const pull = launch ? 9 * plungePower(state) : 0;
-    ctx.strokeStyle = PAL.rail;
-    ctx.lineWidth = 2;
-    ctx.beginPath(); // spring under the lane floor
-    for (let k = 0; k <= 6; k++) ctx.lineTo(k % 2 ? 342 : 330, 627 + pull * 0.3 + (k * (11 - pull * 0.3)) / 6);
-    ctx.stroke();
-    if (!launch) return;
-    const power = plungePower(state);
-    for (let k = 0; k < 10; k++) { // power meter
-      const lit = power * 10 > k;
-      if (lit) glow(PAL.lamp, 8);
-      ctx.fillStyle = lit ? (k > 6 ? PAL.flipper : PAL.lamp) : PAL["rail-dark"];
-      ctx.fillRect(304, 612 - k * 10, 11, 7);
-      ctx.shadowBlur = 0;
-    }
-  }
-
-  function chevron(x, y, angle, size, color) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-    ctx.beginPath();
-    ctx.moveTo(-size, size * 0.6);
-    ctx.lineTo(0, -size * 0.5);
-    ctx.lineTo(size, size * 0.6);
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = color;
-    ctx.stroke();
-    ctx.restore();
   }
 
   function drawPads(now) {
     PADS.forEach((p, i) => {
       const ready = state.cooldown.pads[i] <= 0;
       const angle = Math.atan2(p.dx, -p.dy);
-      circle(p.x, p.y, p.r + 3, PAL.overlay);
+      disc(p.x, p.y, 0, p.r + 3, PAL.overlay);
       const step = calm ? 0 : Math.floor(now / 110) % 3;
       for (let k = 0; k < 3; k++) {
         const lit = ready && (calm || k === step);
         if (lit) glow(PAL.pad, 10);
         const d = (k - 1) * 9;
         chevron(p.x + p.dx * d, p.y + p.dy * d, angle, 10, ready ? PAL.pad : PAL.rail);
-        ctx.shadowBlur = 0;
+        pen.shadowBlur = 0;
       }
     });
   }
 
   function drawHole(now) {
     const busy = state.held > 0;
-    shaded(HOLE.x, HOLE.y, HOLE.r + 7, PAL.deck, PAL["rail-dark"]);
-    circle(HOLE.x, HOLE.y, HOLE.r, PAL.hole);
+    cylinder(HOLE.x, HOLE.y, 0, 5, HOLE.r + 6, PAL["rail-dark"], PAL.rail);
+    dome(HOLE.x, HOLE.y, 5, HOLE.r + 6, PAL["rail-light"], PAL.rail);
+    disc(HOLE.x, HOLE.y, 5, HOLE.r, PAL.hole);
     const turn = calm ? 0 : now / (busy ? 90 : 400);
     glow(PAL["deck-edge"], busy ? 16 : 6);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = PAL["deck-edge"];
+    pen.lineWidth = 2;
+    pen.strokeStyle = PAL["deck-edge"];
+    const p = project(HOLE.x, HOLE.y, 5);
     for (let k = 0; k < 3; k++) { // swirl
-      ctx.beginPath();
-      ctx.arc(HOLE.x, HOLE.y, 5 + k * 4, turn + k * 2.1, turn + k * 2.1 + 2.4);
-      ctx.stroke();
+      const r = (5 + k * 4) * p.k;
+      pen.beginPath();
+      pen.ellipse(p.x, p.y, r, r * COS, 0, turn + k * 2.1, turn + k * 2.1 + 2.4);
+      pen.stroke();
     }
-    ctx.shadowBlur = 0;
-  }
-
-  function drawSpinner() {
-    const turn = state.spins > 0 ? state.spins * 1.6 + state.spinTimer * 40 : 0;
-    const width = 2 + 5 * Math.abs(Math.cos(turn));
-    ctx.fillStyle = state.spins % 2 ? PAL.lamp : PAL.pad;
-    ctx.fillRect(SPINNER.x - width / 2, SPINNER.y - 22, width, 44);
-    line({ x1: SPINNER.x, y1: SPINNER.y - 26, x2: SPINNER.x, y2: SPINNER.y + 26 }, PAL["rail-light"], 1);
-    for (const dy of [-26, 26]) shaded(SPINNER.x, SPINNER.y + dy, 4, PAL["rail-light"], PAL["rail-dark"]);
-  }
-
-  // The ramp and the return rail: two rails with ties along the path the ball takes.
-  function drawTrack(name, color) {
-    const pts = [];
-    let length = 0;
-    const p = PATHS[name].points;
-    for (let i = 1; i < p.length; i++) length += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
-    for (let d = 0; d < length; d += 9) pts.push(pathPoint(name, d));
-    const side = (i, offset) => {
-      const a = pts[Math.max(0, i - 1)];
-      const b = pts[Math.min(pts.length - 1, i + 1)];
-      const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-      return { x: pts[i].x - ((b.y - a.y) / l) * offset, y: pts[i].y + ((b.x - a.x) / l) * offset };
-    };
-    const path = (offset) => {
-      ctx.beginPath();
-      pts.forEach((_, i) => { const q = side(i, offset); ctx.lineTo(q.x, q.y); });
-      ctx.stroke();
-    };
-    ctx.lineJoin = "round";
-    ctx.globalAlpha = 0.28; // clear plastic floor
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 22;
-    path(0);
-    ctx.globalAlpha = 0.6;
-    pts.forEach((_, i) => {
-      if (i % 2) return;
-      const l = side(i, 11);
-      const r = side(i, -11);
-      line({ x1: l.x, y1: l.y, x2: r.x, y2: r.y }, PAL.rail, 1);
-    });
-    ctx.globalAlpha = 0.95;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2.5;
-    path(11);
-    path(-11);
-    ctx.globalAlpha = 1;
+    pen.shadowBlur = 0;
   }
 
   function drawMouth(now) {
@@ -840,132 +874,293 @@ if (typeof document !== "undefined") {
     for (let k = 0; k < 3; k++) {
       if (k === step) glow(PAL.lamp, 10);
       chevron(RAMP.x + 9 + k, RAMP.y + 44 - k * 13, 0.08, 9, k === step ? PAL.lamp : PAL.rail);
-      ctx.shadowBlur = 0;
+      pen.shadowBlur = 0;
     }
     const jackpot = state.ramps % JACKPOT_EVERY;
-    for (let k = 0; k < JACKPOT_EVERY; k++) circle(RAMP.x - 2 + k * 12, RAMP.y + 60, 4, k < jackpot ? PAL.lamp : PAL["rail-dark"]);
+    for (let k = 0; k < JACKPOT_EVERY; k++) disc(RAMP.x - 2 + k * 12, RAMP.y + 60, 1, 4.5, k < jackpot ? PAL.lamp : PAL["rail-dark"]);
   }
 
-  function drawDeck() {
-    const outline = [[16, 24], [148, 24], [164, 40], [164, 140], [110, 194], [110, 214], [72, 214], [30, 172], [16, 160]];
-    const shape = (dx, dy) => {
-      ctx.beginPath();
-      for (const [x, y] of outline) ctx.lineTo(x + dx, y + dy);
-      ctx.closePath();
+  function drawSling(s, i) {
+    const hit = state.cooldown.slings[i] > 0;
+    const bx = (s.x1 + s.x2) / 2 + (i ? 10 : -10); // back corner of the plastic, on the wall side
+    const by = (s.y1 + s.y2) / 2 + 7;
+    const corners_ = [[s.x1, s.y1], [s.x2, s.y2], [bx, by]];
+    for (const [x, y] of corners_) cylinder(x, y, 0, 18, 4, PAL["rail-dark"], PAL["rail-light"]);
+    if (hit) glow(PAL.lamp, 14);
+    line3([s.x1, s.y1, 9], [s.x2, s.y2, 9], hit ? PAL.lamp : PAL["rail-light"], hit ? 11 : 7);
+    pen.shadowBlur = 0;
+    pen.globalAlpha = hit ? 0.95 : 0.7;
+    poly(corners_.map(([x, y]) => [x, y, 18]), PAL.sling, PAL["rail-light"], 1);
+    pen.globalAlpha = 1;
+    for (const [x, y] of corners_) dome(x, y, 19, 3.5, PAL["rail-light"], PAL["rail-dark"]);
+  }
+
+  function drawBumper(b, i) {
+    const base = b.z ? DECK_H : 0;
+    const hit = state.cooldown.bumpers[i] > 0.15;
+    disc(b.x + 4, b.y + 4, base + 0.5, b.r + 2, PAL.overlay);
+    cylinder(b.x, b.y, base, base + 6, b.r, PAL["rail-dark"], PAL["rail-light"]); // metal skirt
+    disc(b.x, b.y, base + 6, b.r, PAL.rail);
+    cylinder(b.x, b.y, base + 6, base + 16, b.r * 0.55, PAL["rail-dark"], hit ? PAL.lamp : PAL["bumper-light"]); // lamp body
+    const top = base + (hit ? 19 : 22);
+    cylinder(b.x, b.y, top - 6, top, b.r * 0.9, hit ? PAL.lamp : PAL.bumper, hit ? PAL["rail-light"] : PAL["bumper-light"]);
+    if (hit) glow(PAL.lamp, 26);
+    dome(b.x, b.y, top, b.r * 0.9, hit ? PAL["rail-light"] : PAL["bumper-light"], hit ? PAL.lamp : PAL.bumper);
+    pen.shadowBlur = 0;
+    const star = [];
+    for (let k = 0; k < 10; k++) {
+      const a = -Math.PI / 2 + (k * Math.PI) / 5;
+      const r = (k % 2 ? 0.22 : 0.55) * b.r;
+      star.push([b.x + r * Math.cos(a), b.y + r * Math.sin(a), top + 1]);
+    }
+    poly(star, hit ? PAL.bumper : PAL["rail-light"]);
+  }
+
+  function drawTarget(t, i) {
+    disc(t.x, t.y, 0.5, t.r + 2, PAL["rail-dark"]);
+    if (state.targets[i]) {
+      disc(t.x, t.y, 1, 3, PAL.lamp);
+      return;
+    }
+    cylinder(t.x, t.y, 0, 14, t.r, PAL["rail-dark"], PAL.target);
+    glow(PAL.target, 8);
+    dome(t.x, t.y, 14, t.r, PAL["rail-light"], PAL.target);
+    pen.shadowBlur = 0;
+  }
+
+  function drawFlipper(f, i) {
+    const { x, y, len, r, z } = FLIPPERS[i];
+    const base = z ? DECK_H : 0;
+    const c = Math.cos(f.angle);
+    const n = Math.sin(f.angle);
+    const outline = (wide, narrow, h) => { // tapered bat seen from above
+      const pts = [];
+      const put = (u, v) => pts.push([x + u * c - v * n, y + u * n + v * c, h]);
+      for (let k = 0; k <= 8; k++) put(Math.cos(Math.PI / 2 + (k * Math.PI) / 8) * wide, Math.sin(Math.PI / 2 + (k * Math.PI) / 8) * wide);
+      for (let k = 0; k <= 8; k++) put(len + Math.cos(-Math.PI / 2 + (k * Math.PI) / 8) * narrow, Math.sin(-Math.PI / 2 + (k * Math.PI) / 8) * narrow);
+      return pts;
     };
-    shape(9, 12); // shadow on the playfield below
-    ctx.fillStyle = PAL.overlay;
-    ctx.fill();
-    shape(0, 0);
-    ctx.globalAlpha = 0.88;
-    ctx.fillStyle = PAL.deck;
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    glow(PAL["deck-edge"], 8);
-    ctx.strokeStyle = PAL["deck-edge"];
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.shadowBlur = 0;
+    poly(outline(r + 3, r, base + 0.5).map(([px, py, h]) => [px + 5, py + 6, h]), PAL.overlay); // shadow
+    for (let h = 2; h <= 12; h += 2) poly(outline(r + 1, r - 2, base + h), h < 8 ? PAL["rail-dark"] : PAL.bumper);
+    for (let h = 7; h <= 10; h += 1.5) poly(outline(r + 3, r, base + h), PAL["rail-light"]); // rubber ring
+    if (f.up) glow(PAL.flipper, 12);
+    poly(outline(r, r - 3, base + 14), PAL.flipper);
+    pen.shadowBlur = 0;
+    line3([x + 4 * c, y + 4 * n, base + 14.5], [x + (len - 8) * c, y + (len - 8) * n, base + 14.5], PAL["flipper-light"], 2);
+    cylinder(x, y, base + 12, base + 19, 4.5, PAL["rail-dark"], PAL["rail-light"]);
+    dome(x, y, base + 19, 4.5, PAL["rail-light"], PAL.rail);
+  }
+
+  function drawSpinner() {
+    const turn = state.spins > 0 ? state.spins * 1.6 + state.spinTimer * 40 : 0;
+    const x = SPINNER.x;
+    for (const dy of [-26, 26]) cylinder(x, SPINNER.y + dy, 0, 30, 3.5, PAL["rail-dark"], PAL["rail-light"]);
+    line3([x, SPINNER.y - 26, 26], [x, SPINNER.y + 26, 26], PAL["rail-light"], 2);
+    const swing = Math.sin(turn) * 9;
+    const drop = Math.cos(turn) * 17;
+    poly([[x, SPINNER.y - 20, 26], [x, SPINNER.y + 20, 26], [x + swing, SPINNER.y + 20, 26 - drop], [x + swing, SPINNER.y - 20, 26 - drop]], state.spins % 2 ? PAL.lamp : PAL.pad, PAL["rail-light"], 1);
+  }
+
+  // --- Upper level: a built-in mezzanine in the back left corner ---
+  const DECK_SHAPE = [[2, 4], [160, 4], [174, 34], [174, 142], [118, 200], [112, 224], [72, 224], [2, 172]];
+  const onPlane = (points, h) => points.map(([x, y]) => [x, y, h]);
+
+  function drawDeck() {
+    pen.globalAlpha = 0.45; // shadow it throws on the playfield
+    poly(DECK_SHAPE.map(([x, y]) => [x + 10, y + 16, 1]), PAL["rail-dark"]);
+    pen.globalAlpha = 1;
+    for (const [x, y] of [[8, 166], [74, 216], [110, 216], [168, 138], [168, 40]]) cylinder(x, y, 0, DECK_H - 8, 4, PAL["rail-dark"], PAL["rail-light"]);
+    // the slab: visible side faces, then the floor
+    for (let i = 1; i < DECK_SHAPE.length; i++) {
+      const [x1, y1] = DECK_SHAPE[i - 1];
+      const [x2, y2] = DECK_SHAPE[i];
+      poly([[x1, y1, DECK_H - 11], [x2, y2, DECK_H - 11], [x2, y2, DECK_H], [x1, y1, DECK_H]], PAL.cab, PAL.rail, 1);
+    }
+    pen.globalAlpha = 0.95;
+    poly(onPlane(DECK_SHAPE, DECK_H), PAL.deck, PAL["rail-light"], 2);
+    pen.globalAlpha = 1;
+    // print: orbit rings, lanes and the multiplier
+    for (const [r, color] of [[52, PAL["cab-light"]], [40, PAL.deck]]) disc(90, 100, DECK_H, r, color);
+    for (const x of [69, 111]) line3([x, 32, DECK_H + 4], [x, 62, DECK_H + 4], PAL["rail-light"], 3);
     ROLLOVERS.forEach((r, i) => {
       if (state.lanes[i]) glow(PAL.lamp, 12);
-      circle(r.x, r.y, 7, state.lanes[i] ? PAL.lamp : PAL["rail-dark"]);
-      ctx.shadowBlur = 0;
+      disc(r.x, r.y, DECK_H + 0.5, 8, state.lanes[i] ? PAL.lamp : PAL["rail-dark"]);
+      pen.shadowBlur = 0;
     });
-    for (const x of [69, 111]) line({ x1: x, y1: 34, x2: x, y2: 60 }, PAL.rail, 3); // lane dividers, printed
-    ctx.textAlign = "center";
-    ctx.font = 'italic 900 22px "Arial Black", Arial, sans-serif';
-    ctx.fillStyle = PAL["deck-edge"];
-    ctx.fillText(`x${state.multiplier}`, 92, 156);
+    const p = project(92, 152, DECK_H);
+    pen.textAlign = "center";
+    pen.font = `italic 900 ${Math.round(24 * p.k)}px "Arial Black", Arial, sans-serif`;
+    pen.fillStyle = PAL.lamp;
+    pen.fillText(`x${state.multiplier}`, p.x, p.y);
+    for (const w of WALLS) if (w.z === 1) wall(w, DECK_H, 13);
+  }
+
+  // --- Ramp and return rail: chrome wire tracks that climb and drop between the levels ---
+  const lengths = {};
+  for (const [name, path] of Object.entries(PATHS)) {
+    lengths[name] = path.points.reduce((sum, p, i) => (i ? sum + Math.hypot(p[0] - path.points[i - 1][0], p[1] - path.points[i - 1][1]) : 0), 0);
+  }
+  function trackHeight(name, d) {
+    const t = Math.min(1, Math.max(0, d / lengths[name]));
+    const smooth = t * t * (3 - 2 * t);
+    if (name === "ramp") return DECK_H * smooth + 20 * Math.sin(Math.PI * t);
+    return DECK_H * (1 - smooth);
+  }
+
+  function drawTrack(name) {
+    const pts = [];
+    for (let d = 0; d < lengths[name]; d += 8) pts.push({ ...pathPoint(name, d), h: trackHeight(name, d) });
+    const side = (i, offset, lift) => {
+      const a = pts[Math.max(0, i - 1)];
+      const b = pts[Math.min(pts.length - 1, i + 1)];
+      const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      return [pts[i].x - ((b.y - a.y) / l) * offset, pts[i].y + ((b.x - a.x) / l) * offset, pts[i].h + lift];
+    };
+    const rail = (offset, lift, color, width) => {
+      trace(pts.map((_, i) => side(i, offset, lift)));
+      pen.strokeStyle = color;
+      pen.lineWidth = width;
+      pen.stroke();
+    };
+    pen.lineJoin = "round";
+    pen.globalAlpha = 0.3; // shadow on the playfield
+    trace(pts.map((p) => [p.x + 8, p.y + 10, 1]));
+    pen.strokeStyle = PAL["rail-dark"];
+    pen.lineWidth = 20;
+    pen.stroke();
+    pen.globalAlpha = 1;
+    for (let i = 6; i < pts.length; i += 12) cylinder(pts[i].x, pts[i].y, 0, Math.max(0, pts[i].h - 3), 2.5, PAL["rail-dark"], PAL.rail);
+    for (let i = 0; i < pts.length; i += 2) line3(side(i, 11, 0), side(i, -11, 0), PAL.rail, 1.6);
+    for (const offset of [-11, 11]) {
+      rail(offset, 0, PAL["rail-dark"], 4);
+      rail(offset, 0, PAL["rail-light"], 1.8);
+      rail(offset, 9, PAL["rail-dark"], 3);
+      rail(offset, 9, PAL.rail, 1.4);
+    }
+  }
+
+  // --- Ball, plunger, texts ---
+  function ballHeight() {
+    if (state.path) return trackHeight(state.path.name, state.path.d);
+    return state.ball.z ? DECK_H : 0;
   }
 
   function drawBall(alpha = 1) {
-    const { x, y } = state.ball;
     if (state.held > 0) return; // inside the black hole
-    if (state.phase === "play" && !paused) trail.push({ x, y });
+    const { x, y } = state.ball;
+    const h = ballHeight();
+    const p = project(x, y, h + BALL_R);
+    const r = BALL_R * p.k;
+    if (state.phase === "play" && !paused) trail.push(p);
     else if (state.phase !== "play") trail.length = 0;
     while (trail.length > 7) trail.shift();
-    if (!calm) trail.forEach((p, k) => {
-      ctx.globalAlpha = k * 0.04 * alpha;
-      circle(p.x, p.y, BALL_R * (0.4 + k * 0.08), PAL.ball);
+    if (!calm) trail.forEach((q, k) => {
+      pen.globalAlpha = k * 0.04 * alpha;
+      sphere(q, r * (0.4 + k * 0.08), PAL.ball, PAL.ball);
     });
-    ctx.globalAlpha = alpha;
-    circle(x + 3, y + 4, BALL_R, PAL.overlay); // shadow
-    shaded(x, y, BALL_R, PAL.ball, PAL["ball-dark"]); // chrome
-    circle(x - 3.5, y - 4, 2.2, PAL.ball);
-    ctx.globalAlpha = 1;
+    pen.globalAlpha = 0.5 * alpha; // shadow on the level below the ball
+    disc(x + 6, y + 7, (state.ball.z && !state.path ? DECK_H : 0) + 1, BALL_R, PAL["rail-dark"]);
+    pen.globalAlpha = alpha;
+    sphere(p, r, PAL.ball, PAL["ball-dark"]);
+    sphere({ x: p.x - r * 0.35, y: p.y - r * 0.4 }, r * 0.2, PAL.ball, PAL.ball);
+    pen.globalAlpha = 1;
+  }
+
+  function drawPlunger() {
+    const launch = state.phase === "launch";
+    const power = launch ? plungePower(state) : 0;
+    const x = START.x;
+    for (let k = 0; k <= 5; k++) disc(x, H - 14 + k * (2.4 - power), 4, 7 - k * 0.3, k % 2 ? PAL["rail-light"] : PAL.rail);
+    if (!launch) return;
+    for (let k = 0; k < 10; k++) { // power meter
+      const lit = power * 10 > k;
+      if (lit) glow(PAL.lamp, 8);
+      const y = 612 - k * 10;
+      poly([[304, y, 1], [316, y, 1], [316, y + 7, 1], [304, y + 7, 1]], lit ? (k > 6 ? PAL.flipper : PAL.lamp) : PAL["rail-dark"]);
+      pen.shadowBlur = 0;
+    }
   }
 
   function neon(text, y, size, color) {
-    ctx.textAlign = "center";
-    ctx.font = `italic 900 ${size}px "Arial Black", Arial, sans-serif`;
-    ctx.lineJoin = "round";
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = PAL["rail-dark"];
-    ctx.strokeText(text, W / 2, y);
+    pen.textAlign = "center";
+    pen.font = `italic 900 ${size}px "Arial Black", Arial, sans-serif`;
+    pen.lineJoin = "round";
+    pen.lineWidth = 5;
+    pen.strokeStyle = PAL["rail-dark"];
+    pen.strokeText(text, VIEW_W / 2, y);
     glow(color, 16);
-    ctx.fillStyle = color;
-    ctx.fillText(text, W / 2, y);
-    ctx.shadowBlur = 0;
+    pen.fillStyle = color;
+    pen.fillText(text, VIEW_W / 2, y);
+    pen.shadowBlur = 0;
   }
 
   function drawPopups(dt) {
-    if (state.score > shownScore) popups.push({ x: state.ball.x, y: state.ball.y - 16, n: state.score - shownScore, age: 0 });
+    if (state.score > shownScore) {
+      const p = project(state.ball.x, state.ball.y, ballHeight() + 30);
+      popups.push({ x: p.x, y: p.y, n: state.score - shownScore, age: 0 });
+    }
     shownScore = state.score;
     popups = popups.filter((p) => p.age < 0.8);
-    ctx.textAlign = "center";
-    ctx.font = 'bold 15px "Arial Black", Arial, sans-serif';
+    pen.textAlign = "center";
+    pen.font = 'bold 17px "Arial Black", Arial, sans-serif';
     for (const p of popups) {
-      ctx.globalAlpha = 1 - p.age / 0.8;
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = PAL["rail-dark"];
-      const px = Math.min(W - 24, Math.max(24, p.x));
-      ctx.strokeText(`+${p.n}`, px, p.y - p.age * 30);
-      ctx.fillStyle = PAL.lamp;
-      ctx.fillText(`+${p.n}`, px, p.y - p.age * 30);
+      pen.globalAlpha = 1 - p.age / 0.8;
+      pen.lineWidth = 3;
+      pen.strokeStyle = PAL["rail-dark"];
+      const px = Math.min(VIEW_W - 30, Math.max(30, p.x));
+      pen.strokeText(`+${p.n}`, px, p.y - p.age * 30);
+      pen.fillStyle = PAL.lamp;
+      pen.fillText(`+${p.n}`, px, p.y - p.age * 30);
       if (!paused) p.age += dt;
     }
-    ctx.globalAlpha = 1;
+    pen.globalAlpha = 1;
   }
 
   function overlay(title, hint) {
-    ctx.fillStyle = PAL.overlay;
-    ctx.fillRect(0, 0, W, H);
-    neon(title, H / 2 - 8, 34, PAL.lamp);
-    ctx.fillStyle = PAL.text;
-    ctx.font = "16px Arial, sans-serif";
-    ctx.fillText(hint, W / 2, H / 2 + 24);
+    poly([[0, 0, RIM], [W, 0, RIM], [W, H, RIM], [0, H, RIM]], PAL.overlay);
+    neon(title, VIEW_H * 0.45, 38, PAL.lamp);
+    pen.fillStyle = PAL.text;
+    pen.font = "18px Arial, sans-serif";
+    pen.fillText(hint, VIEW_W / 2, VIEW_H * 0.45 + 34);
   }
 
   function draw(now = 0, dt = 0) {
+    if (!back) paintBack();
+    if (!front) paintFront();
+    pen = ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(back, 0, 0);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.lineCap = "round";
-    ctx.fillStyle = PAL.board;
-    ctx.fillRect(0, 0, W, H);
-    if (art.complete && art.naturalWidth) ctx.drawImage(art, 0, 0, W, H);
     drawLamps(now);
     drawPlunger();
     drawPads(now);
-    drawHole(now);
     drawMouth(now);
-    drawRails(0);
-    drawSlings();
-    drawTargets();
-    drawBumpers(0);
-    drawSpinner();
-    drawFlippers(0);
+    for (const w of WALLS) if (w.z === 0) wall(w, 0, 15);
+    // standing parts, far to near, with the ball between them
+    const inPlay = state.phase !== "over";
     const onTop = state.ball.z === 1 || state.path;
-    if (state.phase !== "over" && !onTop) drawBall();
+    const things = [{ y: HOLE.y, draw: () => drawHole(now) }, { y: SPINNER.y, draw: drawSpinner }];
+    SLINGS.forEach((sling, i) => things.push({ y: Math.max(sling.y1, sling.y2) - 20, draw: () => drawSling(sling, i) }));
+    TARGETS.forEach((t, i) => things.push({ y: t.y, draw: () => drawTarget(t, i) }));
+    BUMPERS.forEach((b, i) => { if (b.z === 0) things.push({ y: b.y, draw: () => drawBumper(b, i) }); });
+    state.flippers.forEach((f, i) => { if (FLIPPERS[i].z === 0) things.push({ y: FLIPPERS[i].y - 4, draw: () => drawFlipper(f, i) }); });
+    if (inPlay && !onTop) things.push({ y: state.ball.y, draw: () => drawBall() });
+    things.sort((p, q) => p.y - q.y).forEach((thing) => thing.draw());
     drawDeck();
-    drawRails(1);
-    drawBumpers(1);
-    drawFlippers(1);
-    drawTrack("back", PAL.rail);
-    drawTrack("ramp", PAL["deck-edge"]);
-    if (state.phase !== "over" && onTop) drawBall();
-    // a ball passing under the deck stays visible as a ghost
+    BUMPERS.forEach((b, i) => { if (b.z === 1) drawBumper(b, i); });
+    state.flippers.forEach((f, i) => { if (FLIPPERS[i].z === 1) drawFlipper(f, i); });
+    drawTrack("back");
+    drawTrack("ramp");
+    if (inPlay && onTop) drawBall();
+    // a ball passing under the upper level stays visible as a ghost
     else if (state.phase === "play" && state.ball.x < 170 && state.ball.y < 205) drawBall(0.45);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(front, 0, 0);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
     drawPopups(dt);
-    if (state.flash > 0) neon(state.message, 438, 24, PAL.target);
+    if (state.flash > 0) neon(state.message, project(W / 2, 462, 30).y, 26, PAL.target);
     scoreEl.textContent = state.score;
     ballsEl.textContent = state.ballsLeft;
     multiEl.textContent = `x${state.multiplier}`;
