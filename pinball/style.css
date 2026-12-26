@@ -1,0 +1,354 @@
+/* The table itself: fixed arcade colours, like a real cabinet. The page around it follows the theme. */
+:root {
+  --t-board: #14104a; --t-text: #ffffff; --t-accent: #ffd23f; --t-overlay: rgba(6, 4, 26, 0.6);
+  --t-rail-dark: #232748; --t-rail: #9fb0d0; --t-rail-light: #f4f7ff; --t-ball: #ffffff; --t-ball-dark: #4d586e;
+  --t-flipper: #ff2e63; --t-flipper-light: #ff9ab4; --t-bumper: #c0146a; --t-bumper-light: #ff7ac0;
+  --t-target: #39e75f; --t-sling: #ff9a1f; --t-lamp: #ffe45c;
+  --t-deck: #3b1a78; --t-deck-edge: #35e0ff; --t-pad: #5dffb0; --t-hole: #05010f;
+  --t-cab: #2a0d52; --t-cab-light: #4a1673;
+  --t-trim: #c9d3ea; --t-trim-light: #eef2fc; --t-trim-mid: #8d99b8; --t-trim-dark: #6b7696; --t-shadow: rgba(0, 0, 0, 0.45);
+  --t-dmd: #0b0500; --t-dmd-dot: #2a1400; --t-dmd-edge: #000; --t-dmd-label: #b9823a; --t-dmd-digit: #ffb52e; --t-dmd-glow: #ff8a00;
+  --t-veil: rgba(0, 0, 0, 0.55);
+}
+
+/* Theme: follows the kit portal (it sets data-theme on the page); without it the saved kit choice or the system. */
+:root {
+  color-scheme: light;
+  --bg: #f3f2f2; --surface: #eae9e9; --text: #201f1d; --muted: #605d5d; --accent: #b68235;
+  --border: rgba(32, 31, 29, 0.28);
+  --board: #fbfaf8; --line: rgba(32, 31, 29, 0.1); --cell-a: #f4f2ee; --cell-b: #e8e5df;
+  --overlay: rgba(243, 242, 242, 0.86);
+}
+
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --bg: #1a1917; --surface: #252320; --text: #ece8e1; --muted: #a09a92; --accent: #d6a04c;
+  --border: rgba(236, 232, 225, 0.28);
+  --board: #100f0e; --line: rgba(236, 232, 225, 0.08); --cell-a: #1d1c1a; --cell-b: #151412;
+  --overlay: rgba(26, 25, 23, 0.84);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg: #1a1917; --surface: #252320; --text: #ece8e1; --muted: #a09a92; --accent: #d6a04c;
+    --border: rgba(236, 232, 225, 0.28);
+    --board: #100f0e; --line: rgba(236, 232, 225, 0.08); --cell-a: #1d1c1a; --cell-b: #151412;
+    --overlay: rgba(26, 25, 23, 0.84);
+  }
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+main {
+  text-align: center;
+  padding: 6px;
+  max-width: 100%;
+}
+
+h1 {
+  margin: 0.2rem 0 0.4rem;
+  font-size: clamp(1.3rem, 5vw, 1.8rem);
+  font-weight: 600;
+}
+
+p {
+  margin: 0.4rem 0;
+}
+
+canvas {
+  display: block;
+  margin: 0 auto;
+  touch-action: none;
+}
+
+/* Cabinet: the backbox (marquee and score display) stands at the far end of the tilted table. */
+.cabinet {
+  --table-w: min(98vw, 53vh, 500px);
+  width: var(--table-w);
+  margin: 0 auto;
+}
+
+.backbox {
+  position: relative;
+  z-index: 1;
+  width: 68%;
+  margin: 0 auto;
+  padding: 7px 7px 4px;
+  background: linear-gradient(100deg, var(--t-cab), var(--t-cab-light) 45%, var(--t-cab));
+  border: 3px solid;
+  border-color: var(--t-trim-light) var(--t-trim-mid) var(--t-trim-dark) var(--t-trim);
+  border-radius: 14px 14px 4px 4px;
+  box-shadow: 0 10px 14px var(--t-shadow), 0 0 0 1px var(--t-rail-dark);
+}
+
+.cabinet h1 {
+  margin: 0;
+  line-height: 0;
+}
+
+.cabinet img {
+  width: 100%;
+  height: auto;
+  border-radius: 8px 8px 0 0;
+}
+
+.dmd {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0;
+  padding: 3px 8px;
+  background: radial-gradient(circle, var(--t-dmd-dot) 1px, var(--t-dmd) 1.6px) 0 0 / 4px 4px;
+  border: 1px solid var(--t-dmd-edge);
+  border-radius: 4px;
+}
+
+.dmd p {
+  margin: 0;
+  color: var(--t-dmd-label);
+  font: 700 0.6rem/1.2 Arial, sans-serif;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.dmd span {
+  display: block;
+  color: var(--t-dmd-digit);
+  font: 700 1.05rem/1.2 "Courier New", monospace;
+  text-shadow: 0 0 6px var(--t-dmd-glow);
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+button {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 14px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:hover {
+  border-color: var(--accent);
+}
+
+button:active {
+  background: color-mix(in srgb, var(--accent) 28%, var(--surface));
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* On-screen controls only where there is no keyboard. */
+.touch-only {
+  display: none;
+}
+
+@media (pointer: coarse), (max-width: 640px) {
+  .touch-only {
+    display: flex;
+  }
+
+  .kbd-hint {
+    display: none;
+  }
+
+  button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+canvas {
+  width: 100%;
+  height: auto;
+}
+
+.bar {
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+#btn-plunge {
+  border-color: var(--accent);
+}
+
+/* How to play */
+#help {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: var(--t-veil);
+}
+
+#help[hidden] {
+  display: none;
+}
+
+#help .card {
+  width: min(440px, 100%);
+  max-height: 92vh;
+  overflow: auto;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 14px 16px;
+  text-align: left;
+}
+
+#help h2 {
+  margin: 0 0 8px;
+  font-size: 1.3rem;
+}
+
+#help-body p {
+  margin: 0.5rem 0;
+  line-height: 1.4;
+}
+
+#help-body .demo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 10px 0;
+  font-size: 1.7rem;
+  background: var(--t-board);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+}
+
+#help-body .demo small {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin: 0 6px;
+}
+
+#help .dots {
+  text-align: center;
+  margin: 8px 0;
+  color: var(--muted);
+  letter-spacing: 0.3em;
+}
+
+#help .dots b {
+  color: var(--accent);
+}
+
+#help .nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+#help .nav #help-next {
+  border-color: var(--accent);
+  flex: 1;
+}
+
+#help-body .flip { color: var(--t-flipper); }
+#help-body .ball { color: var(--t-ball); }
+#help-body .bumper { color: var(--t-bumper); }
+#help-body .target { color: var(--t-target); }
+#help-body .sling { color: var(--t-sling); }
+#help-body .pad { color: var(--t-pad); }
+
+#help-body kbd {
+  font: inherit;
+  font-size: 0.85em;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 0 5px;
+  background: var(--surface);
+}
+
+/* Touch screens need room for the buttons under the table. */
+@media (pointer: coarse) {
+  .cabinet {
+    --table-w: min(98vw, 49vh, 500px);
+  }
+}
+
+/* Short phone screens: drop the marquee and hint so the table and buttons fit without scrolling. */
+@media (max-height: 700px) and (pointer: coarse), (max-height: 700px) and (max-width: 640px) {
+  .cabinet h1,
+  main > p.hint.touch-only {
+    display: none;
+  }
+
+  main > p {
+    margin: 4px 0 0;
+  }
+
+  .cabinet {
+    --table-w: min(98vw, 53vh, 500px);
+  }
+
+  .backbox {
+    width: 76%;
+  }
+
+  .dmd span {
+    font-size: 0.9rem;
+  }
+
+  .dmd p {
+    letter-spacing: 0.05em;
+  }
+}
+
+/* Where the browser knows dvh (the visible height on phones), use it instead of vh. */
+@supports (height: 1dvh) {
+  .cabinet { --table-w: min(98vw, 53dvh, 500px); }
+
+  @media (pointer: coarse) {
+    .cabinet { --table-w: min(98vw, 49dvh, 500px); }
+  }
+
+  @media (max-height: 700px) and (pointer: coarse), (max-height: 700px) and (max-width: 640px) {
+    .cabinet { --table-w: min(98vw, 53dvh, 500px); }
+  }
+}

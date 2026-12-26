@@ -1,0 +1,15 @@
+id: pinball
+title: Pinball
+description: Two-level pinball with a ramp, an upper deck, boost arrows, a black hole and a score multiplier. Three balls per game.
+license: MIT
+version: 0.5.0
+entry: index.html
+controls:
+  - "A / Left arrow: left flipper"
+  - "L / Right arrow: right flipper"
+  - "Space: hold to charge the plunger, release to launch"
+  - "P: pause"
+  - "M: sound on/off"
+  - "R: restart"
+  - "?: how to play"
+  - "Touch: left / right half of the table for the flippers, Plunge button"

@@ -18,7 +18,7 @@ Jedes Event trägt `game` (= `GAME_ID`).
 | `level_start` | tap-match, match3, sudoku, tetris, orb-chain | `level`, `difficulty`, `world`, Level-Parameter (`tiles`, `tile_types`, `layers` bzw. `moves`, `target`), Powerup-Bestand; sudoku: `level` (Nummer je Stufe), `replay`, `clues`, `source` (`pool` / `live` / `kept` / `replay`), kein `world` |
 | `level_end` | tap-match, match3, sudoku, tetris, orb-chain | `outcome` (`won` / `lost` / `abandoned`), `active_s`, `picks` / `swaps`, Helfer-Nutzung, siehe unten |
 | `powerup_used` | tap-match, match3, sudoku | `kind`, `level`, Kontext (Ablage / Restzüge); sudoku: `kind: hint`, `filled` |
-| `game_start`, `game_end` | tetris (nur Endlos), snake, orb-chain (nur Endlos) | `outcome` (`over` / `won` / `abandoned`), `score`, `active_s`, `lines`+`level` bzw. `length` |
+| `game_start`, `game_end` | tetris (nur Endlos), snake, orb-chain (nur Endlos), pinball | `outcome` (`over` / `won` / `abandoned`), `score`, `active_s`, `lines`+`level` bzw. `length` (pinball: nur `outcome` `over` / `abandoned`, `score`, `active_s`) |
 
 `level_end` bei **tap-match** (für "ist es zu leicht?"): `tray_peak` (höchster Ablagestand), `tray_avg` (Ø Tiles in der Ablage nach einem Zug), `tray_ge4_picks` (Züge mit ≥4 Tiles in der Ablage: ohne die Leiste zu brauchen bleibt das bei 0), `free_avg` (Ø freie Tiles zur Auswahl), `matches`, `clean_triples`, `denied_taps`, `picks` vs `tiles_total`, `used_undo|hint|shuffle|slot`, `first_clear`. Ein verlorenes Level bleibt offen, bis man es verlässt, weil Undo es noch retten kann.
 
