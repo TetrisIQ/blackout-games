@@ -315,8 +315,8 @@ canvas {
   }
 
   .cabinet {
-    --table-w: min(98vw, 55vh, 500px);
-    --table-w: min(98vw, 55dvh, 500px);
+    --table-w: min(98vw, 53vh, 500px);
+    --table-w: min(98vw, 53dvh, 500px);
   }
 
   .backbox {
