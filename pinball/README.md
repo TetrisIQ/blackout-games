@@ -5,6 +5,7 @@ Ein Flippertisch mit zwei Flippern, drei Kugeln, Bumpern, Slingshots und zwei Zi
 ## Steuerung
 - A / Pfeil links: linker Flipper; L / Pfeil rechts: rechter Flipper
 - Leertaste: halten lädt den Abschuss (bis 1,2 s), loslassen schießt
+- M: Ton an/aus (auch Button „Sound“)
 - P: Pause, R: Neustart, ?: Anleitung
 - Touch: linke bzw. rechte Tischhälfte halten (Flipper), Button „Plunge“; Tippen auf den Tisch setzt nach Pause fort bzw. startet nach Game over neu
 
@@ -22,6 +23,9 @@ Ein Flippertisch mit zwei Flippern, drei Kugeln, Bumpern, Slingshots und zwei Zi
 
 ## Anleitung
 Beim ersten Öffnen erscheint eine kurze Anleitung (4 Seiten). Das Spiel wartet solange. „Skip“, Esc oder „Let's play“ schließen sie (`localStorage`, Schlüssel `pinball:help`); erneut mit „How to play“ oder `?`.
+
+## Ton
+Alle Geräusche werden mit WebAudio erzeugt (keine Dateien). Ton startet erst nach einem Tastendruck oder Tippen; die Einstellung wird gemerkt (`pinball:mute`).
 
 ## Darstellung
 Arcade-Tisch in Perspektive (Canvas, ohne Bibliotheken; die Logik bleibt flach, nur die Darstellung kippt den Tisch) mit Gehäuse, Backglass, Punktanzeige, Lampen und Chromschienen. Die Grafiken in `assets/` sind selbst gezeichnete SVGs (keine fremden Vorlagen); die Koordinaten in `playfield.svg` entsprechen denen der Logik in `game.js`. Die Tischfarben (`--t-*` in `style.css`) sind in Hell und Dunkel gleich. Bei „Bewegung reduzieren“ stehen Lampen und Kugelschweif still.

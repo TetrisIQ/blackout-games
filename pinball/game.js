@@ -30,8 +30,8 @@ const WALLS = [
   seg(10, 10, 290, 10), // top
   seg(10, 10, 10, 480), // left
   seg(350, 70, 350, 625), // right
-  seg(10, 480, 80, 523), // left funnel, ends flush on the flipper
-  seg(LANE_X, 475, 280, 523), // right funnel
+  seg(10, 480, 77, 523), // left funnel, ends flush on the flipper
+  seg(LANE_X, 480, 255, 523), // right funnel
   seg(LANE_X, 130, LANE_X, 625), // launch lane, inner wall
   seg(LANE_X, 625, 350, 625), // launch lane, floor
   seg(290, 10, 350, 70, 0.8), // deflector: turns a plunged ball into the playfield
@@ -43,7 +43,7 @@ const WALLS = [
   deck(164, 140, 110, 194),
   deck(110, 194, 110, 224), // side of the exit chute
 ];
-const SLINGS = [seg(40, 428, 86, 492), seg(288, 436, 252, 492)];
+const SLINGS = [seg(40, 428, 86, 492), seg(292, 428, 246, 492)];
 const SLING_R = 4;
 const BUMPERS = [
   { x: 206, y: 128, r: 19, z: 0 }, { x: 276, y: 136, r: 19, z: 0 }, { x: 240, y: 190, r: 19, z: 0 }, { x: 160, y: 318, r: 21, z: 0 },
@@ -85,11 +85,11 @@ for (const path of Object.values(PATHS)) {
   }
 }
 
-const FLIPPER_SPEED = 14; // rad/s
+const FLIPPER_SPEED = 15.5; // rad/s
 const FLIPPER_MAX_KICK = 1250; // px/s: fastest ball a swinging flipper produces
 const FLIPPERS = [
-  { x: 80, y: 530, len: 105, r: 7, rest: deg(45), active: deg(-25), side: "left", z: 0 },
-  { x: 280, y: 530, len: 105, r: 7, rest: deg(135), active: deg(205), side: "right", z: 0 },
+  { x: 77, y: 530, len: 88, r: 7, rest: deg(45), active: deg(-25), side: "left", z: 0 },
+  { x: 255, y: 530, len: 88, r: 7, rest: deg(135), active: deg(205), side: "right", z: 0 },
   { x: 30, y: 172, len: 52, r: 5, rest: deg(30), active: deg(-30), side: "left", z: 1 },
 ];
 
@@ -121,6 +121,7 @@ function createState() {
     spinTimer: 0,
     cooldown: cooldowns(),
     flippers: FLIPPERS.map((f) => ({ angle: f.rest, omega: 0, up: false })),
+    events: [], // names of what just happened, for the sound; the browser empties it
     message: "",
     flash: 0, // seconds the message is shown
     still: { x: START.x, y: START.y, time: 0, cradle: 0, nudged: false },
@@ -129,6 +130,9 @@ function createState() {
 
 const plungePower = (state) => Math.min(1, state.charge / CHARGE_TIME);
 const flipperTip = (i, angle) => ({ x: FLIPPERS[i].x + FLIPPERS[i].len * Math.cos(angle), y: FLIPPERS[i].y + FLIPPERS[i].len * Math.sin(angle) });
+function emit(state, name) {
+  if (state.events.length < 20) state.events.push(name);
+}
 const add = (state, points) => { state.score += points * state.multiplier; };
 function announce(state, message) {
   state.message = message;
@@ -210,6 +214,7 @@ function moveFlippers(state, input, h) {
     const delta = Math.min(max, Math.max(-max, goal - flipper.angle));
     flipper.angle += delta;
     flipper.omega = delta / h;
+    if (up && !flipper.up && !f.z) emit(state, "flipper");
     flipper.up = up;
   });
 }
@@ -230,7 +235,11 @@ const near = (ball, o) => Math.hypot(ball.x - o.x, ball.y - o.y) < o.r;
 
 function collide(state) {
   const { ball, cooldown } = state;
-  for (const w of WALLS) if (w.z === ball.z) hitSegment(ball, w);
+  for (const w of WALLS) {
+    if (w.z !== ball.z) continue;
+    const hit = hitSegment(ball, w);
+    if (hit && hit.impact > 220) emit(state, "wall");
+  }
   BUMPERS.forEach((b, i) => {
     if (b.z !== ball.z) return;
     const n = separate(ball, b.x, b.y, b.r);
@@ -240,6 +249,7 @@ function collide(state) {
     if (Math.abs(n.nx) < 0.1) ball.vx += n.nx < 0 ? -40 : 40; // never bounce straight up and down forever
     if (cooldown.bumpers[i] <= 0) {
       add(state, SCORE.bumper);
+      emit(state, "bumper");
       cooldown.bumpers[i] = 0.3;
     }
   });
@@ -250,6 +260,7 @@ function collide(state) {
     if (hit && hit.impact > 80 && cooldown.slings[i] <= 0) {
       kick(ball, hit, 320);
       add(state, SCORE.sling);
+      emit(state, "sling");
       cooldown.slings[i] = 0.2;
     }
   });
@@ -260,8 +271,10 @@ function collide(state) {
     bounce(ball, n, 0.6);
     state.targets[i] = true;
     add(state, SCORE.target);
+    emit(state, "target");
     if (state.targets.every(Boolean)) {
       add(state, SCORE.bonus);
+      emit(state, "bonus");
       state.targets.fill(false);
       announce(state, "TARGET BONUS!");
     }
@@ -277,9 +290,11 @@ function sensors(state) {
       cooldown.rollovers[i] = 0.5;
       state.lanes[i] = true;
       add(state, SCORE.rollover);
+      emit(state, "rollover");
       if (!state.lanes.every(Boolean)) return;
       state.lanes.fill(false);
       add(state, SCORE.lanes);
+      emit(state, "bonus");
       state.multiplier = Math.min(MAX_MULTIPLIER, state.multiplier + 1);
       announce(state, `MULTIPLIER x${state.multiplier}`);
     });
@@ -291,6 +306,7 @@ function sensors(state) {
     ball.vx = p.dx * PAD_SPEED;
     ball.vy = p.dy * PAD_SPEED;
     add(state, SCORE.pad);
+    emit(state, "pad");
   });
   if (cooldown.spinner <= 0 && Math.abs(ball.x - SPINNER.x) < 8 && Math.abs(ball.y - SPINNER.y) < SPINNER.half) {
     cooldown.spinner = 0.4;
@@ -300,6 +316,7 @@ function sensors(state) {
     cooldown.ramp = 1;
     state.path = { name: "ramp", d: 0, speed: Math.min(900, Math.max(550, -ball.vy)) };
     state.ramps += 1;
+    emit(state, state.ramps % JACKPOT_EVERY ? "ramp" : "jackpot");
     if (state.ramps % JACKPOT_EVERY === 0) {
       add(state, SCORE.jackpot);
       announce(state, "JACKPOT!");
@@ -312,6 +329,7 @@ function sensors(state) {
     Object.assign(ball, { x: HOLE.x, y: HOLE.y, vx: 0, vy: 0 });
     state.held = HOLE_TIME;
     add(state, SCORE.hole);
+    emit(state, "hole");
     announce(state, "BLACK HOLE");
   }
 }
@@ -331,6 +349,7 @@ function resetBall(state) {
 
 function drain(state) {
   state.ballsLeft -= 1;
+  emit(state, state.ballsLeft > 0 ? "drain" : "over");
   state.multiplier = 1;
   state.ramps = 0;
   state.lanes.fill(false);
@@ -381,6 +400,7 @@ function timers(state) {
       state.spinTimer = 0;
       state.spins -= 1;
       add(state, SCORE.spin);
+      emit(state, "spin");
     }
   }
 }
@@ -395,6 +415,7 @@ function guided(state, input) {
     if (state.held <= 0) {
       state.held = 0;
       state.throws += 1;
+      emit(state, "eject");
       ball.vx = state.throws % 2 ? 230 : -230;
       ball.vy = -520;
       state.cooldown.hole = 2.5;
@@ -433,6 +454,7 @@ function tick(state, input = {}) {
     } else if (state.charging) {
       ball.vy = -(PLUNGE_MIN + PLUNGE_EXTRA * plungePower(state));
       state.phase = "play";
+      emit(state, "plunge");
       state.charging = false;
       state.charge = 0;
       resetStill(state);
@@ -1194,7 +1216,7 @@ if (typeof document !== "undefined") {
     },
     {
       title: "Controls",
-      html: `<p><b>Keyboard:</b> <kbd>A</kbd> or <kbd>&larr;</kbd> left flipper, <kbd>L</kbd> or <kbd>&rarr;</kbd> right flipper, <kbd>Space</kbd> plunger, <kbd>P</kbd> pause, <kbd>R</kbd> restart, <kbd>?</kbd> this guide.</p>
+      html: `<p><b>Keyboard:</b> <kbd>A</kbd> or <kbd>&larr;</kbd> left flipper, <kbd>L</kbd> or <kbd>&rarr;</kbd> right flipper, <kbd>Space</kbd> plunger, <kbd>P</kbd> pause, <kbd>M</kbd> sound on/off, <kbd>R</kbd> restart, <kbd>?</kbd> this guide.</p>
         <p><b>Touch:</b> hold the left or right half of the table for the flippers and use the Plunge button.</p>
         <p>The game pauses when you leave the page.</p>`,
     },
@@ -1255,6 +1277,106 @@ if (typeof document !== "undefined") {
   helpEl("help-next").addEventListener("click", helpNext);
   helpEl("help-close").addEventListener("click", closeHelp);
 
+  // --- Sound: synthesised with WebAudio; the context only starts after a key press or touch ---
+  const muteKey = `${GAME_ID}:mute`;
+  const soundButton = document.getElementById("btn-sound");
+  let muted = false;
+  try { muted = localStorage.getItem(muteKey) === "1"; } catch (e) { /* storage blocked */ }
+  let audio = null;
+  let master = null;
+  let hiss = null;
+
+  function unlockAudio() {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (muted || !Context) return;
+    if (!audio) {
+      audio = new Context();
+      master = audio.createGain();
+      master.gain.value = 0.35;
+      master.connect(audio.destination);
+      hiss = audio.createBuffer(1, audio.sampleRate / 2, audio.sampleRate);
+      const data = hiss.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    }
+    if (audio.state === "suspended") audio.resume();
+  }
+
+  function envelope(node, at, length, volume) {
+    const gain = audio.createGain();
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(volume, at + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    node.connect(gain);
+    gain.connect(master);
+  }
+
+  // A note that may glide from one pitch to another.
+  function tone(from, to, length, type, volume, delay = 0) {
+    const at = audio.currentTime + delay;
+    const osc = audio.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, at);
+    osc.frequency.exponentialRampToValueAtTime(to, at + length);
+    envelope(osc, at, length, volume);
+    osc.start(at);
+    osc.stop(at + length + 0.02);
+  }
+
+  // A short filtered noise burst: knocks, clicks and whooshes.
+  function noise(length, frequency, volume, delay = 0) {
+    const at = audio.currentTime + delay;
+    const source = audio.createBufferSource();
+    source.buffer = hiss;
+    const filter = audio.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = frequency;
+    source.connect(filter);
+    envelope(filter, at, length, volume);
+    source.start(at);
+    source.stop(at + length + 0.02);
+  }
+
+  const arpeggio = (notes, step, type, volume) => notes.forEach((f, i) => tone(f, f, step * 1.6, type, volume, i * step));
+  const SOUNDS = {
+    flipper: () => { noise(0.05, 900, 0.9); tone(160, 70, 0.07, "square", 0.25); },
+    wall: () => noise(0.03, 2500, 0.25),
+    bumper: () => { tone(520, 180, 0.12, "square", 0.45); noise(0.06, 1500, 0.6); },
+    sling: () => { tone(300, 650, 0.08, "sawtooth", 0.3); noise(0.04, 1200, 0.5); },
+    target: () => { tone(880, 880, 0.09, "triangle", 0.6); tone(1320, 1320, 0.14, "triangle", 0.4, 0.04); },
+    rollover: () => tone(1046, 1568, 0.12, "sine", 0.5),
+    pad: () => { tone(220, 1400, 0.25, "sawtooth", 0.25); noise(0.2, 3000, 0.3); },
+    spin: () => tone(1200, 900, 0.04, "square", 0.15),
+    plunge: () => { noise(0.18, 700, 0.8); tone(110, 420, 0.2, "sawtooth", 0.3); },
+    hole: () => { tone(600, 60, 0.7, "sine", 0.6); tone(610, 63, 0.7, "triangle", 0.3); },
+    eject: () => { tone(90, 700, 0.18, "square", 0.35); noise(0.1, 800, 0.7); },
+    ramp: () => arpeggio([523, 659, 784, 1046], 0.07, "square", 0.2),
+    bonus: () => arpeggio([784, 988, 1175, 1568], 0.09, "triangle", 0.5),
+    jackpot: () => arpeggio([523, 659, 784, 1046, 784, 1046, 1319, 1568], 0.09, "square", 0.25),
+    drain: () => arpeggio([392, 311, 262], 0.14, "sawtooth", 0.2),
+    over: () => arpeggio([392, 330, 262, 196, 131], 0.2, "sawtooth", 0.22),
+  };
+
+  function playEvents() {
+    const names = new Set(state.events); // the same sound once per frame
+    state.events.length = 0;
+    if (muted || !audio || audio.state !== "running") return;
+    for (const name of names) SOUNDS[name]();
+  }
+
+  function showSound() {
+    soundButton.textContent = muted ? "Sound: off" : "Sound: on";
+    soundButton.setAttribute("aria-pressed", String(!muted));
+  }
+  function toggleSound() {
+    muted = !muted;
+    try { localStorage.setItem(muteKey, muted ? "1" : "0"); } catch (e) { /* storage blocked */ }
+    showSound();
+    unlockAudio();
+  }
+  showSound();
+  soundButton.addEventListener("click", () => { toggleSound(); soundButton.blur(); }); // Space stays the plunger
+  for (const type of ["keydown", "pointerdown", "pointerup", "touchend"]) window.addEventListener(type, unlockAudio, true);
+
   // --- Input ---
   const KEYS = { a: "left", ArrowLeft: "left", l: "right", ArrowRight: "right", " ": "plunge" };
   const keyName = (e) => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
@@ -1266,6 +1388,7 @@ if (typeof document !== "undefined") {
     if (key === " " && e.target && e.target.tagName === "BUTTON" && e.target.id !== "btn-plunge") return; // the focused button handles Space
     if (key === "r") restart();
     else if (key === "p") setPaused(!paused);
+    else if (key === "m") toggleSound();
     else if (KEYS[key]) { if (!paused && !e.repeat) press(KEYS[key], key); }
     else return;
     e.preventDefault();
@@ -1320,6 +1443,7 @@ if (typeof document !== "undefined") {
     } else {
       acc = 0;
     }
+    playEvents();
     saveBest();
     draw(now, elapsed);
     requestAnimationFrame(frame);

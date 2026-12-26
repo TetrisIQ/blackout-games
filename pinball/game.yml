@@ -9,6 +9,7 @@ controls:
   - "L / Right arrow: right flipper"
   - "Space: hold to charge the plunger, release to launch"
   - "P: pause"
+  - "M: sound on/off"
   - "R: restart"
   - "?: how to play"
   - "Touch: left / right half of the table for the flippers, Plunge button"

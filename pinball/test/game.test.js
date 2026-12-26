@@ -256,6 +256,16 @@ test("the deck flipper follows the left key", () => {
   assert.strictEqual(s.flippers[2].angle, g.FLIPPERS[2].active);
 });
 
+test("the logic names what happened, for the sound", () => {
+  const b = g.BUMPERS[3];
+  const s = at(b.x, b.y - b.r - g.BALL_R - 1, 0, 200);
+  run(s, 0.05, { left: true });
+  assert.ok(s.events.includes("bumper"));
+  assert.ok(s.events.includes("flipper"));
+  run(s, 30, { left: true });
+  assert.ok(s.events.length <= 20, "the list does not grow without a listener");
+});
+
 test("long random play stays finite, inside the table and ends", () => {
   let seed = 11;
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
