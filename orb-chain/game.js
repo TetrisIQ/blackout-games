@@ -366,6 +366,7 @@ function insertShot(state, shot, i) {
   ball.fy = shot.y - slot.y;
   b.splice(k, 0, ball);
   for (let j = k - 1; j >= 0; j--) if (b[j].s < b[j + 1].s + D) b[j].s = b[j + 1].s + D; // the head side makes room
+  state.peak = Math.max(state.peak, b[0].s / state.track.len); // the head may pop right below: count the push now
   state.combo = 0;
   const [a, z] = runAt(b, k);
   if (ball.c !== STONE && z - a + 1 >= 3) clearRun(state, a, z, 0);
@@ -761,22 +762,35 @@ if (typeof document !== "undefined") {
   const progress = blankProgress();
   try { Object.assign(progress, parseProgress(localStorage.getItem(progressKey))); } catch (e) { /* storage blocked */ }
 
+  // Read-merge-write of one result. Results only ever grow (max of stars and score), so merging is idempotent.
+  function mergeProgress(world, level, stars, score, opened) {
+    const saved = parseProgress(localStorage.getItem(progressKey));
+    const firstWin = level !== BOSS_LEVEL || !starsAt(saved, world, level);
+    recordResult(saved, world, level, stars, score);
+    localStorage.setItem(progressKey, JSON.stringify(saved));
+    for (const field of ["stars", "best"]) {
+      for (const [key, value] of Object.entries(saved[field])) {
+        progress[field][key] = Math.max(progress[field][key] || 0, value);
+      }
+    }
+    return opened && firstWin;
+  }
+
   async function saveProgress(world, level, stars, score, opened) {
     try {
-      // Without a cross-tab lock, keep the result in memory rather than risk losing another tab's save.
-      if (!navigator.locks) return opened;
-      return await navigator.locks.request(progressKey, () => {
-        const saved = parseProgress(localStorage.getItem(progressKey));
-        const firstWin = level !== BOSS_LEVEL || !starsAt(saved, world, level);
-        recordResult(saved, world, level, stars, score);
-        localStorage.setItem(progressKey, JSON.stringify(saved));
-        for (const field of ["stars", "best"]) {
-          for (const [key, value] of Object.entries(saved[field])) {
-            progress[field][key] = Math.max(progress[field][key] || 0, value);
-          }
-        }
-        return opened && firstWin;
-      });
+      if (navigator.locks) return await navigator.locks.request(progressKey, () => mergeProgress(world, level, stars, score, opened));
+      // No cross-tab lock: merge, then check that the result survived a concurrent write from another tab and
+      // merge again (with a short random pause) if not. Nothing is lost either way, the data only grows.
+      const key = levelKey(world, level);
+      let result;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const r = mergeProgress(world, level, stars, score, opened);
+        if (attempt === 0) result = r;
+        const check = parseProgress(localStorage.getItem(progressKey));
+        if (starsAt(check, world, level) >= stars && (check.best[key] || 0) >= score) break;
+        await new Promise((done) => setTimeout(done, 20 + Math.random() * 80));
+      }
+      return result;
     } catch (e) { return opened; /* storage full or blocked */ }
   }
 

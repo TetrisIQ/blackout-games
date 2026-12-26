@@ -119,6 +119,15 @@ test("a shot that removes the head does not erase its peak for the tick", () => 
   assert.ok(s.peak > 700 / s.track.len, "counts head movement before the pop");
 });
 
+test("a shot that pushes the head forward and pops it still counts the push for the peak", () => {
+  const s = chain([1, 1, 2], 700);
+  const p = g.pointAt(s.track, 674);
+  s.shots.push({ c: 1, x: p.x - 8 * Math.cos(p.a), y: p.y - 8 * Math.sin(p.a), vx: 0, vy: 0 });
+  g.advance(s, 0);
+  assert.deepStrictEqual(s.balls.map(({ c }) => c), [2]);
+  assert.ok(s.peak >= (700 + g.D) / s.track.len - 1e-9, `peak ${s.peak} includes the push by one orb`);
+});
+
 test("the losing chain advances visually and removes orbs at the hole", () => {
   const s = chain([1, 2], 700);
   s.over = s.lost = true;
