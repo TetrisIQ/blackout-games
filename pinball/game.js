@@ -43,7 +43,7 @@ const WALLS = [
   deck(164, 140, 110, 194),
   deck(110, 194, 110, 224), // side of the exit chute
 ];
-const SLINGS = [seg(40, 428, 86, 492), seg(292, 428, 246, 492)];
+const SLINGS = [seg(40, 412, 86, 476), seg(292, 412, 246, 476)];
 const SLING_R = 4;
 const BUMPERS = [
   { x: 206, y: 128, r: 19, z: 0 }, { x: 276, y: 136, r: 19, z: 0 }, { x: 240, y: 190, r: 19, z: 0 }, { x: 160, y: 318, r: 21, z: 0 },
