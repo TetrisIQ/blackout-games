@@ -14,6 +14,7 @@ Ein Flippertisch mit zwei Flippern, drei Kugeln, Bumpern, Slingshots und zwei Zi
 - Beschleuniger-Pfeile schießen die Kugel nach oben (200), danach sind sie 3 s aus.
 - Schwarzes Loch: hält die Kugel kurz und wirft sie wieder aus (750). Spinner oben: 25 je Drehung.
 - Rampe rechts (500) führt auf das obere Deck; jede dritte Rampe ist ein Jackpot (5000).
+- Unter dem Deck sitzt ein versteckter Bumper (300): Eine von unten hineingeschossene Kugel verschwindet für 0,25 bis 2,2 s und kommt an einer zufälligen Stelle und Richtung wieder heraus.
 - Auf dem Deck: zwei kleine Bumper, ein Mini-Flipper (Taste des linken Flippers) und drei Bahnen. Alle drei beleuchtet: +1000 und Punkte-Multiplikator +1 (bis x5). Er gilt für alle Punkte und wird bei Kugelverlust zurückgesetzt.
 - Unten aus dem Deck führt eine Schiene zum linken Flipper zurück.
 - Fällt die Kugel zwischen den unteren Flippern hindurch, ist eine von 3 Kugeln verloren.

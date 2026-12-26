@@ -85,6 +85,16 @@ for (const path of Object.values(PATHS)) {
   }
 }
 
+// Under the upper level sits a hidden bumper: a ball shot in from below vanishes and comes back somewhere else.
+const CAVE = [[0, 0], [168, 0], [168, 135], [125, 175], [0, 165]]; // footprint the deck covers
+const CAVE_TIME = [0.25, 2.2]; // seconds, random in this range
+const CAVE_EXITS = [ // where it comes out again, and the range of directions (degrees, clockwise from right)
+  { x: 188, y: 88, from: -10, to: 45 },
+  { x: 132, y: 212, from: 35, to: 100 },
+  { x: 40, y: 232, from: 45, to: 80 },
+];
+const CAVE_SPEED = [380, 650];
+
 const FLIPPER_SPEED = 15.5; // rad/s
 const FLIPPER_MAX_KICK = 1250; // px/s: fastest ball a swinging flipper produces
 const FLIPPERS = [
@@ -93,17 +103,20 @@ const FLIPPERS = [
   { x: 30, y: 172, len: 52, r: 5, rest: deg(30), active: deg(-30), side: "left", z: 1 },
 ];
 
-const SCORE = { bumper: 100, target: 250, bonus: 1000, sling: 50, pad: 200, hole: 750, spin: 25, rollover: 150, lanes: 1000, ramp: 500, jackpot: 5000 };
+const SCORE = { bumper: 100, target: 250, bonus: 1000, sling: 50, pad: 200, hole: 750, spin: 25, rollover: 150, lanes: 1000, ramp: 500, jackpot: 5000, cave: 300 };
 const JACKPOT_EVERY = 3; // every third ramp
 const MAX_MULTIPLIER = 5;
 
 const cooldowns = () => ({
   bumpers: BUMPERS.map(() => 0), slings: SLINGS.map(() => 0), pads: PADS.map(() => 0),
-  rollovers: ROLLOVERS.map(() => 0), hole: 0, spinner: 0, ramp: 0,
+  rollovers: ROLLOVERS.map(() => 0), hole: 0, spinner: 0, ramp: 0, cave: 0,
 });
 
-function createState() {
+function createState(random = Math.random) {
   return {
+    random,
+    under: false, // the ball is below the upper level
+    hidden: 0, // seconds the hidden bumper still keeps the ball
     ball: { x: START.x, y: START.y, vx: 0, vy: 0, r: BALL_R, z: 0 },
     ballsLeft: BALLS,
     score: 0,
@@ -137,6 +150,29 @@ const add = (state, points) => { state.score += points * state.multiplier; };
 function announce(state, message) {
   state.message = message;
   state.flash = 1.5;
+}
+
+function inPolygon(x, y, points) {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [xi, yi] = points[i];
+    const [xj, yj] = points[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+const between = (random, [from, to]) => from + random() * (to - from);
+
+function throwFromCave(state) {
+  const exit = CAVE_EXITS[Math.floor(state.random() * CAVE_EXITS.length)];
+  const angle = deg(between(state.random, [exit.from, exit.to]));
+  const speed = between(state.random, CAVE_SPEED);
+  Object.assign(state.ball, { x: exit.x, y: exit.y, vx: speed * Math.cos(angle), vy: speed * Math.sin(angle) });
+  state.under = false;
+  state.cooldown.cave = 1.5;
+  emit(state, "eject");
+  resetStill(state);
 }
 
 function pathPoint(name, d) {
@@ -300,6 +336,19 @@ function sensors(state) {
     });
     return;
   }
+  // Only a ball entering from below is caught; one that drops in from the top lane just rolls through, unseen.
+  const under = inPolygon(ball.x, ball.y, CAVE);
+  const entering = under && !state.under;
+  state.under = under;
+  if (entering && ball.vy < -60 && cooldown.cave <= 0) {
+    ball.vx = 0;
+    ball.vy = 0;
+    state.hidden = between(state.random, CAVE_TIME);
+    add(state, SCORE.cave);
+    emit(state, "cave");
+    announce(state, "SECRET BUMPER");
+    return;
+  }
   PADS.forEach((p, i) => {
     if (cooldown.pads[i] > 0 || !near(ball, p)) return;
     cooldown.pads[i] = 3; // long, so a ball can never bounce on a pad forever
@@ -345,6 +394,8 @@ function resetBall(state) {
   state.charge = 0;
   state.path = null;
   state.held = 0;
+  state.hidden = 0;
+  state.under = false;
 }
 
 function drain(state) {
@@ -408,8 +459,16 @@ function timers(state) {
 // Ramp, rail and black hole move the ball themselves. Returns true while they do.
 function guided(state, input) {
   const { ball } = state;
-  if (!state.path && state.held <= 0) return false;
+  if (!state.path && state.held <= 0 && state.hidden <= 0) return false;
   moveFlippers(state, input, DT);
+  if (state.hidden > 0) {
+    state.hidden -= DT;
+    if (state.hidden <= 0) {
+      state.hidden = 0;
+      throwFromCave(state);
+    }
+    return true;
+  }
   if (state.held > 0) {
     state.held -= DT;
     if (state.held <= 0) {
@@ -473,7 +532,7 @@ function tick(state, input = {}) {
     collide(state);
     clampSpeed(ball, MAX_SPEED);
     sensors(state);
-    if (state.path || state.held > 0) return state;
+    if (state.path || state.held > 0 || state.hidden > 0) return state;
     if (ball.z === 1 && ball.y > DECK_EXIT_Y) {
       state.path = { name: "back", d: 0, speed: 320 };
       return state;
@@ -491,7 +550,7 @@ function tick(state, input = {}) {
 if (typeof module !== "undefined") {
   module.exports = {
     W, H, GRAVITY, MAX_SPEED, BALL_R, DRAIN_Y, DECK_EXIT_Y, DT, BALLS, LANE_X, START, CHARGE_TIME, SCORE, JACKPOT_EVERY,
-    WALLS, SLINGS, BUMPERS, TARGETS, ROLLOVERS, PADS, HOLE, SPINNER, RAMP, PATHS, FLIPPERS,
+    WALLS, SLINGS, BUMPERS, TARGETS, ROLLOVERS, PADS, HOLE, SPINNER, RAMP, PATHS, FLIPPERS, CAVE, CAVE_TIME, CAVE_EXITS,
     createState, tick, plungePower, flipperTip,
   };
 }
@@ -998,10 +1057,8 @@ if (typeof document !== "undefined") {
       const [x2, y2] = DECK_SHAPE[i];
       poly([[x1, y1, DECK_H - 11], [x2, y2, DECK_H - 11], [x2, y2, DECK_H], [x1, y1, DECK_H]], PAL.cab, PAL.rail, 1);
     }
-    pen.globalAlpha = 0.95;
     poly(onPlane(DECK_SHAPE, DECK_H), PAL.deck, PAL["rail-light"], 2);
-    pen.globalAlpha = 1;
-    // print: orbit rings, lanes and the multiplier
+        // print: orbit rings, lanes and the multiplier
     for (const [r, color] of [[52, PAL["cab-light"]], [40, PAL.deck]]) disc(90, 100, DECK_H, r, color);
     for (const x of [69, 111]) line3([x, 32, DECK_H + 4], [x, 62, DECK_H + 4], PAL["rail-light"], 3);
     ROLLOVERS.forEach((r, i) => {
@@ -1068,7 +1125,7 @@ if (typeof document !== "undefined") {
   }
 
   function drawBall(alpha = 1) {
-    if (state.held > 0) return; // inside the black hole
+    if (state.held > 0 || state.hidden > 0) return; // inside the black hole or the hidden bumper
     const { x, y } = state.ball;
     const h = ballHeight();
     const p = project(x, y, h + BALL_R);
@@ -1176,8 +1233,6 @@ if (typeof document !== "undefined") {
     drawTrack("back");
     drawTrack("ramp");
     if (inPlay && onTop) drawBall();
-    // a ball passing under the upper level stays visible as a ghost
-    else if (state.phase === "play" && state.ball.x < 170 && state.ball.y < 205) drawBall(0.45);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(front, 0, 0);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -1212,6 +1267,7 @@ if (typeof document !== "undefined") {
       title: "Upper deck",
       html: `<p>Shoot up the <b>ramp</b> on the right (500) to reach the deck. Every <b>third ramp</b> is a <b>jackpot</b> of 5000.</p>
         <p>Light all <b>three lanes</b> up there to raise the <b>score multiplier</b>, up to x5. The left flipper key also moves the small deck flipper. A rail brings the ball back down.</p>
+        <p>Shoot <b>under</b> the deck and a hidden bumper keeps the ball for a moment, then throws it out somewhere (300).</p>
         <p>A lost ball resets the multiplier.</p>`,
     },
     {
@@ -1347,6 +1403,7 @@ if (typeof document !== "undefined") {
     pad: () => { tone(220, 1400, 0.25, "sawtooth", 0.25); noise(0.2, 3000, 0.3); },
     spin: () => tone(1200, 900, 0.04, "square", 0.15),
     plunge: () => { noise(0.18, 700, 0.8); tone(110, 420, 0.2, "sawtooth", 0.3); },
+    cave: () => { noise(0.1, 500, 0.9); tone(240, 90, 0.18, "square", 0.35); },
     hole: () => { tone(600, 60, 0.7, "sine", 0.6); tone(610, 63, 0.7, "triangle", 0.3); },
     eject: () => { tone(90, 700, 0.18, "square", 0.35); noise(0.1, 800, 0.7); },
     ramp: () => arpeggio([523, 659, 784, 1046], 0.07, "square", 0.2),

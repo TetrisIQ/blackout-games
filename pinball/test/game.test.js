@@ -266,6 +266,30 @@ test("the logic names what happened, for the sound", () => {
   assert.ok(s.events.length <= 20, "the list does not grow without a listener");
 });
 
+test("a ball shot under the deck vanishes and comes back after a random while", () => {
+  const results = [0.01, 0.5, 0.99].map((value) => {
+    const s = at(120, 185, 0, -500);
+    s.random = () => value;
+    assert.ok(until(s, () => s.hidden > 0, 0.2));
+    assert.strictEqual(s.score, g.SCORE.cave);
+    const wait = s.hidden;
+    assert.ok(wait >= g.CAVE_TIME[0] && wait <= g.CAVE_TIME[1]);
+    assert.ok(until(s, () => s.hidden === 0, 3));
+    assert.strictEqual(s.ball.z, 0);
+    assert.ok(g.CAVE_EXITS.some((e) => Math.hypot(e.x - s.ball.x, e.y - s.ball.y) < 1));
+    assert.ok(Math.hypot(s.ball.vx, s.ball.vy) >= 380);
+    return [wait, s.ball.x];
+  });
+  assert.strictEqual(new Set(results.map(String)).size, 3);
+});
+
+test("a ball dropping in from the top lane rolls through under the deck", () => {
+  const s = at(190, 80, -500, 50);
+  run(s, 0.2);
+  assert.ok(s.ball.x < 160);
+  assert.strictEqual(s.hidden, 0);
+});
+
 test("long random play stays finite, inside the table and ends", () => {
   let seed = 11;
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
