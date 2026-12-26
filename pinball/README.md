@@ -17,7 +17,7 @@ Ein Flippertisch mit zwei Flippern, drei Kugeln, Bumpern, Slingshots und zwei Zi
 - Unter dem Deck sitzt ein versteckter Bumper (300): Eine von unten hineingeschossene Kugel verschwindet für 0,25 bis 2,2 s und kommt an einer zufälligen Stelle und Richtung wieder heraus.
 - Auf dem Deck: zwei kleine Bumper, ein Mini-Flipper (Taste des linken Flippers) und drei Bahnen. Alle drei beleuchtet: +1000 und Punkte-Multiplikator +1 (bis x5). Er gilt für alle Punkte und wird bei Kugelverlust zurückgesetzt.
 - Unten aus dem Deck führt eine Schiene zum linken Flipper zurück.
-- Fällt die Kugel zwischen den unteren Flippern hindurch, ist eine von 3 Kugeln verloren.
+- Fällt die Kugel zwischen den unteren Flippern hindurch oder in eine der beiden Out-Lanes ganz links und rechts (rote Pfeile), ist eine von 3 Kugeln verloren.
 - Rollt die Kugel zurück in die Abschussbahn, liegt sie wieder am Abschuss (ohne Verlust).
 - Sicherheitsnetz: liegt die Kugel 1 s still, bekommt sie einen Stoß, nach 3 s kommt sie zurück zum Abschuss. Auf einem gehaltenen Flipper darf sie bis zu 8 s ruhen.
 - Highscore in `localStorage` (`pinball:best`).

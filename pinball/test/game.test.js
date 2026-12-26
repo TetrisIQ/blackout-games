@@ -42,7 +42,7 @@ test("gravity pulls the ball down", () => {
 });
 
 test("walls bounce the ball back", () => {
-  const s = at(30, 450, -600);
+  const s = at(30, 350, -600);
   run(s, 0.05);
   assert.ok(s.ball.vx > 0);
   assert.ok(s.ball.x >= 10 + g.BALL_R - 0.01);
@@ -195,7 +195,7 @@ test("leaving the deck takes the rail back to the left inlane", () => {
   assert.strictEqual(s.path.name, "back");
   assert.ok(until(s, () => !s.path));
   assert.strictEqual(s.ball.z, 0);
-  assert.ok(s.ball.x < 40 && s.ball.y > 430);
+  assert.ok(s.ball.x > 34 && s.ball.x < 64 && s.ball.y > 430, "into the in lane, not the out lane");
   assert.strictEqual(s.ballsLeft, 3);
 });
 
@@ -298,6 +298,15 @@ test("with both flippers raised a ball can still drain through the middle", () =
   s.flippers.forEach((f, i) => { f.angle = g.FLIPPERS[i].active; });
   for (let i = 0; i < 2 / g.DT && s.ballsLeft === 3; i++) g.tick(s, { left: true, right: true });
   assert.strictEqual(s.ballsLeft, 2);
+});
+
+test("both out lanes lead straight out, even with the flippers up", () => {
+  for (const x of g.OUT_LANES) {
+    const s = at(x, 450);
+    for (let i = 0; i < 2 / g.DT && s.ballsLeft === 3; i++) g.tick(s, { left: true, right: true });
+    assert.strictEqual(s.ballsLeft, 2, `lane at ${x}`);
+    assert.strictEqual(s.message, "OUT LANE");
+  }
 });
 
 test("long random play stays finite, inside the table and ends", () => {

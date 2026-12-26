@@ -30,8 +30,12 @@ const WALLS = [
   seg(10, 10, 290, 10), // top
   seg(10, 10, 10, 480), // left
   seg(350, 70, 350, 625), // right
-  seg(10, 480, 77, 523), // left funnel, ends flush on the flipper
-  seg(LANE_X, 480, 255, 523), // right funnel
+  seg(10, 372, 28, 396), // bump that steers balls running down the wall away from the out lane
+  seg(34, 416, 34, 480), // left out lane: its divider
+  seg(34, 480, 77, 523), // left funnel, ends flush on the flipper
+  seg(LANE_X, 372, 304, 396), // and the same bump on the right
+  seg(298, 416, 298, 480), // right out lane: its divider
+  seg(298, 480, 255, 523), // right funnel
   seg(LANE_X, 130, LANE_X, 625), // launch lane, inner wall
   seg(LANE_X, 625, 350, 625), // launch lane, floor
   seg(290, 10, 350, 70, 0.8), // deflector: turns a plunged ball into the playfield
@@ -43,7 +47,7 @@ const WALLS = [
   deck(164, 140, 110, 194),
   deck(110, 194, 110, 224), // side of the exit chute
 ];
-const SLINGS = [seg(40, 412, 86, 476), seg(292, 412, 246, 476)];
+const SLINGS = [seg(64, 416, 96, 470), seg(268, 416, 236, 470)];
 const SLING_R = 4;
 const BUMPERS = [
   { x: 206, y: 128, r: 19, z: 0 }, { x: 276, y: 136, r: 19, z: 0 }, { x: 240, y: 190, r: 19, z: 0 }, { x: 160, y: 318, r: 21, z: 0 },
@@ -66,8 +70,8 @@ const PATHS = {
     z: 1, vx: -200, vy: 40,
   },
   back: { // deck -> left inlane
-    points: [[92, 214], [58, 224], [28, 260], [20, 320], [20, 420], [24, 448]],
-    z: 0, vx: 30, vy: 120,
+    points: [[92, 214], [58, 224], [28, 260], [20, 330], [48, 400], [50, 450]],
+    z: 0, vx: 0, vy: 120,
   },
 };
 
@@ -293,7 +297,7 @@ function collide(state) {
   if (ball.z === 1) return;
   SLINGS.forEach((s, i) => {
     const hit = hitSegment(ball, s, SLING_R);
-    if (hit && hit.impact > 80 && cooldown.slings[i] <= 0) {
+    if (hit && hit.ny < 0 && hit.impact > 80 && cooldown.slings[i] <= 0) { // only the face toward the playfield kicks
       kick(ball, hit, 320);
       add(state, SCORE.sling);
       emit(state, "sling");
@@ -398,7 +402,9 @@ function resetBall(state) {
   state.under = false;
 }
 
+const OUT_LANES = [22, 310]; // x of the two lanes at the sides that lead straight out
 function drain(state) {
+  if (state.ball.x < 34 || state.ball.x > 298) announce(state, "OUT LANE");
   state.ballsLeft -= 1;
   emit(state, state.ballsLeft > 0 ? "drain" : "over");
   state.multiplier = 1;
@@ -550,7 +556,7 @@ function tick(state, input = {}) {
 if (typeof module !== "undefined") {
   module.exports = {
     W, H, GRAVITY, MAX_SPEED, BALL_R, DRAIN_Y, DECK_EXIT_Y, DT, BALLS, LANE_X, START, CHARGE_TIME, SCORE, JACKPOT_EVERY,
-    WALLS, SLINGS, BUMPERS, TARGETS, ROLLOVERS, PADS, HOLE, SPINNER, RAMP, PATHS, FLIPPERS, CAVE, CAVE_TIME, CAVE_EXITS,
+    WALLS, SLINGS, BUMPERS, TARGETS, ROLLOVERS, PADS, HOLE, SPINNER, RAMP, PATHS, FLIPPERS, CAVE, CAVE_TIME, CAVE_EXITS, OUT_LANES,
     createState, tick, plungePower, flipperTip,
   };
 }
@@ -950,6 +956,15 @@ if (typeof document !== "undefined") {
     pen.shadowBlur = 0;
   }
 
+  function drawOutLanes(now) {
+    const lit = calm || Math.floor(now / 400) % 2;
+    for (const x of OUT_LANES) {
+      if (lit) glow(PAL.flipper, 10);
+      for (const y of [478, 496]) chevron(x, y, Math.PI, 7, PAL.flipper);
+      pen.shadowBlur = 0;
+    }
+  }
+
   function drawMouth(now) {
     const step = calm ? 0 : Math.floor(now / 200) % 3;
     for (let k = 0; k < 3; k++) {
@@ -1215,6 +1230,7 @@ if (typeof document !== "undefined") {
     drawLamps(now);
     drawPlunger();
     drawPads(now);
+    drawOutLanes(now);
     drawMouth(now);
     for (const w of WALLS) if (w.z === 0) wall(w, 0, 15);
     // standing parts, far to near, with the ball between them
@@ -1253,7 +1269,7 @@ if (typeof document !== "undefined") {
   const HELP = [
     {
       title: "Keep the ball in play",
-      html: `<p>You have <b>3 balls</b>. A ball is lost when it falls between the two <b>flippers</b>. Hit it back up as long as you can.</p>
+      html: `<p>You have <b>3 balls</b>. A ball is lost when it falls between the two <b>flippers</b> or down an <b>out lane</b> at the far left or right. Hit it back up as long as you can.</p>
         ${demo(`${dot("flip", "&#9698;")} ${dot("ball")} ${dot("flip", "&#9699;")}`)}
         <p>Hold the plunger to charge it, let go to launch.</p>`,
     },
