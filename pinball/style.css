@@ -4,6 +4,7 @@
   --t-rail-dark: #232748; --t-rail: #9fb0d0; --t-rail-light: #f4f7ff; --t-ball: #ffffff; --t-ball-dark: #4d586e;
   --t-flipper: #ff2e63; --t-flipper-light: #ff9ab4; --t-bumper: #c0146a; --t-bumper-light: #ff7ac0;
   --t-target: #39e75f; --t-sling: #ff9a1f; --t-lamp: #ffe45c;
+  --t-deck: #3b1a78; --t-deck-edge: #35e0ff; --t-pad: #5dffb0; --t-hole: #05010f;
 }
 
 /* Theme: follows the kit portal (it sets data-theme on the page); without it the saved kit choice or the system. */
@@ -82,8 +83,8 @@ canvas {
 
 /* Cabinet: side walls, chrome trim, backglass and score display around the playfield. */
 .cabinet {
-  --table-w: min(84vw, 40vh, 320px);
-  --table-w: min(84vw, 40dvh, 320px);
+  --table-w: min(84vw, 36vh, 320px);
+  --table-w: min(84vw, 36dvh, 320px);
   width: calc(var(--table-w) + 24px);
   margin: 0 auto;
   padding: 8px;
@@ -108,9 +109,9 @@ canvas {
 .dmd {
   display: flex;
   justify-content: space-between;
-  gap: 4px;
+  gap: 8px;
   margin: 4px 0;
-  padding: 3px 10px;
+  padding: 3px 8px;
   background: radial-gradient(circle, #2a1400 1px, #0b0500 1.6px) 0 0 / 4px 4px;
   border: 1px solid #000;
   border-radius: 4px;
@@ -127,7 +128,7 @@ canvas {
 .dmd span {
   display: block;
   color: #ffb52e;
-  font: 700 1.15rem/1.2 "Courier New", monospace;
+  font: 700 1.05rem/1.2 "Courier New", monospace;
   text-shadow: 0 0 6px #ff8a00;
 }
 
@@ -188,7 +189,7 @@ button:disabled {
 canvas {
   width: var(--table-w);
   height: auto;
-  aspect-ratio: 2 / 3;
+  aspect-ratio: 9 / 16;
   border-radius: 4px;
   box-shadow: 0 0 0 2px #c9d3ea, 0 0 0 4px #232748;
 }
@@ -286,6 +287,7 @@ canvas {
 #help-body .bumper { color: var(--t-bumper); }
 #help-body .target { color: var(--t-target); }
 #help-body .sling { color: var(--t-sling); }
+#help-body .pad { color: var(--t-pad); }
 
 #help-body kbd {
   font: inherit;
@@ -306,5 +308,13 @@ canvas {
 
   main > p {
     margin: 4px 0 0;
+  }
+
+  .dmd span {
+    font-size: 0.9rem;
+  }
+
+  .dmd p {
+    letter-spacing: 0.05em;
   }
 }

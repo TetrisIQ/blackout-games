@@ -31,25 +31,25 @@ test("plunger: power grows while held, caps at full, release launches", () => {
   assert.strictEqual(g.plungePower(s), 1);
   g.tick(s);
   assert.strictEqual(s.phase, "play");
-  assert.strictEqual(s.ball.vy, -1400);
+  assert.strictEqual(s.ball.vy, -1450);
 });
 
 test("gravity pulls the ball down", () => {
-  const s = at(166, 300);
+  const s = at(110, 300);
   run(s, 0.1);
   assert.ok(Math.abs(s.ball.vy - g.GRAVITY * 0.1) < 1);
   assert.ok(s.ball.y > 300);
 });
 
 test("walls bounce the ball back", () => {
-  const s = at(30, 300, -600);
+  const s = at(30, 450, -600);
   run(s, 0.05);
   assert.ok(s.ball.vx > 0);
   assert.ok(s.ball.x >= 10 + g.BALL_R - 0.01);
 });
 
 test("a bumper scores 100 once per cooldown and kicks the ball away", () => {
-  const b = g.BUMPERS[0];
+  const b = g.BUMPERS[3];
   const s = at(b.x, b.y - b.r - g.BALL_R - 1, 0, 200);
   run(s, 0.05);
   assert.strictEqual(s.score, g.SCORE.bumper);
@@ -93,7 +93,7 @@ test("draining costs a ball, the third one ends the game", () => {
 });
 
 test("flippers move to the active angle and back, and hit the ball upwards", () => {
-  const s = at(130, 450);
+  const s = at(130, 550);
   run(s, 0.15, { left: true });
   assert.strictEqual(s.flippers[0].angle, g.FLIPPERS[0].active);
   assert.strictEqual(s.flippers[1].angle, g.FLIPPERS[1].rest);
@@ -131,8 +131,8 @@ test("a ball rolling back into the lane returns to the plunger", () => {
 });
 
 test("safety net: a still ball is nudged, then returned to the plunger", () => {
-  const s = at(166, 300);
-  const hold = () => { Object.assign(s.ball, { x: 166, y: 300, vx: 0, vy: 0 }); g.tick(s); };
+  const s = at(110, 300);
+  const hold = () => { Object.assign(s.ball, { x: 110, y: 300, vx: 0, vy: 0 }); g.tick(s); };
   let nudged = false;
   for (let t = 0; t < 1.1; t += g.DT) { hold(); nudged = nudged || s.still.nudged; }
   assert.ok(nudged);
@@ -141,18 +141,119 @@ test("safety net: a still ball is nudged, then returned to the plunger", () => {
 });
 
 test("a ball balanced on a flipper pivot does not stay there", () => {
-  for (const f of g.FLIPPERS) {
-    const s = at(f.x, f.y - g.BALL_R - g.FLIPPER_R);
+  for (const f of g.FLIPPERS.slice(0, 2)) {
+    const s = at(f.x, f.y - g.BALL_R - f.r);
     run(s, 2.5);
     assert.ok(s.phase !== "play" || Math.abs(s.ball.x - f.x) > 6, `stuck on pivot ${f.x}`);
   }
 });
 
 test("a ball cradled on a raised flipper is not nudged", () => {
-  const s = at(100, 380);
+  const s = at(100, 480);
   run(s, 2.5, { left: true });
   assert.strictEqual(s.phase, "play");
   assert.strictEqual(s.still.nudged, false);
+});
+
+const onDeck = (x, y, vx = 0, vy = 0) => {
+  const s = at(x, y, vx, vy);
+  s.ball.z = 1;
+  return s;
+};
+const until = (s, done, seconds = 5) => {
+  for (let i = 0; i < seconds / g.DT && !done(); i++) g.tick(s);
+  return done();
+};
+
+test("a shot into the ramp mouth ends up on the upper deck", () => {
+  const s = at(g.RAMP.x, g.RAMP.y + 12, 0, -600);
+  g.tick(s);
+  assert.strictEqual(s.path.name, "ramp");
+  assert.strictEqual(s.score, g.SCORE.ramp);
+  assert.ok(until(s, () => !s.path));
+  assert.strictEqual(s.ball.z, 1);
+  assert.ok(s.ball.x < 164 && s.ball.y < 100);
+});
+
+test("a slow ball rolls over the ramp mouth", () => {
+  const s = at(g.RAMP.x, g.RAMP.y, 0, -100);
+  g.tick(s);
+  assert.strictEqual(s.path, null);
+});
+
+test("every third ramp is a jackpot", () => {
+  const s = at(g.RAMP.x, g.RAMP.y + 12, 0, -600);
+  s.ramps = 2;
+  g.tick(s);
+  assert.strictEqual(s.score, g.SCORE.jackpot);
+});
+
+test("leaving the deck takes the rail back to the left inlane", () => {
+  const s = onDeck(92, g.DECK_EXIT_Y - 1, 0, 200);
+  run(s, 0.05);
+  assert.strictEqual(s.path.name, "back");
+  assert.ok(until(s, () => !s.path));
+  assert.strictEqual(s.ball.z, 0);
+  assert.ok(s.ball.x < 40 && s.ball.y > 430);
+  assert.strictEqual(s.ballsLeft, 3);
+});
+
+test("the two levels do not collide with each other", () => {
+  const b = g.BUMPERS.find((o) => o.z === 1);
+  const s = at(b.x, b.y);
+  g.tick(s);
+  assert.strictEqual(s.score, 0);
+});
+
+test("three lit lanes raise the multiplier, a lost ball resets it", () => {
+  const s = onDeck(g.ROLLOVERS[2].x, g.ROLLOVERS[2].y);
+  s.lanes = [true, true, false];
+  g.tick(s);
+  assert.strictEqual(s.multiplier, 2);
+  assert.ok(s.lanes.every((lit) => !lit));
+  Object.assign(s.ball, { x: 180, y: g.DRAIN_Y - 1, vy: 300, z: 0 });
+  run(s, 0.05);
+  assert.strictEqual(s.multiplier, 1);
+});
+
+test("the multiplier counts for points", () => {
+  const b = g.BUMPERS[3];
+  const s = at(b.x, b.y - b.r - g.BALL_R - 1, 0, 200);
+  s.multiplier = 3;
+  run(s, 0.05);
+  assert.strictEqual(s.score, 3 * g.SCORE.bumper);
+});
+
+test("a boost pad shoots the ball up, then rests", () => {
+  const p = g.PADS[0];
+  const s = at(p.x, p.y, 0, 200);
+  g.tick(s);
+  assert.ok(s.ball.vy < -600);
+  assert.strictEqual(s.score, g.SCORE.pad);
+  Object.assign(s.ball, { x: p.x, y: p.y, vx: 0, vy: 200 });
+  g.tick(s);
+  assert.strictEqual(s.score, g.SCORE.pad);
+});
+
+test("the black hole holds the ball and throws it out again", () => {
+  const s = at(g.HOLE.x, g.HOLE.y);
+  g.tick(s);
+  assert.ok(s.held > 0);
+  assert.strictEqual(s.score, g.SCORE.hole);
+  assert.ok(until(s, () => s.held === 0, 2));
+  assert.ok(s.ball.vy < 0);
+});
+
+test("the spinner pays for its turns", () => {
+  const s = at(g.SPINNER.x + 6, g.SPINNER.y, -500);
+  run(s, 1.2);
+  assert.ok(s.score >= 5 * g.SCORE.spin, `score ${s.score}`);
+});
+
+test("the deck flipper follows the left key", () => {
+  const s = at(110, 300);
+  run(s, 0.15, { left: true });
+  assert.strictEqual(s.flippers[2].angle, g.FLIPPERS[2].active);
 });
 
 test("long random play stays finite, inside the table and ends", () => {

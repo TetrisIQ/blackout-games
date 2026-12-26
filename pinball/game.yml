@@ -1,6 +1,6 @@
 id: pinball
 title: Pinball
-description: One-table pinball with two flippers, bumpers, slingshots and a target bank. Three balls per game.
+description: Two-level pinball with a ramp, an upper deck, boost arrows, a black hole and a score multiplier. Three balls per game.
 license: MIT
 version: 0.5.0
 entry: index.html
