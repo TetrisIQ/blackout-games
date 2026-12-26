@@ -19,6 +19,7 @@ Ein Flippertisch mit zwei Flippern, drei Kugeln, Bumpern, Slingshots und zwei Zi
 Beim ersten Öffnen erscheint eine kurze Anleitung (3 Seiten). Das Spiel wartet solange. „Skip“, Esc oder „Let's play“ schließen sie (`localStorage`, Schlüssel `pinball:help`); erneut mit „How to play“ oder `?`.
 
 ## Darstellung
+Arcade-Tisch mit Gehäuse, Backglass, Punktanzeige, Lampen und Chromschienen. Die Grafiken in `assets/` sind selbst gezeichnete SVGs (keine fremden Vorlagen); die Koordinaten in `playfield.svg` entsprechen denen der Logik in `game.js`. Die Tischfarben (`--t-*` in `style.css`) sind in Hell und Dunkel gleich. Bei „Bewegung reduzieren“ stehen Lampen und Kugelschweif still.
 Folgt dem hellen/dunklen Theme von kit; skaliert auf Handy-Displays und pausiert, wenn die Seite in den Hintergrund geht.
 
 ## Tests

@@ -285,7 +285,7 @@ if (typeof document !== "undefined") {
 
   function readPalette() {
     const cs = getComputedStyle(root);
-    for (const k of ["board", "line", "text", "muted", "accent", "overlay", "wall", "ball", "flipper", "bumper", "target", "sling"]) PAL[k] = cs.getPropertyValue(`--${k}`).trim();
+    for (const k of ["board", "text", "accent", "overlay", "rail-dark", "rail", "rail-light", "ball", "ball-dark", "flipper", "flipper-light", "bumper", "bumper-light", "target", "sling", "lamp"]) PAL[k] = cs.getPropertyValue(`--t-${k}`).trim();
   }
 
   let lastAuto = root.hasAttribute("data-theme-auto") ? root.getAttribute("data-theme") : null; // set by the page's head script
@@ -315,6 +315,15 @@ if (typeof document !== "undefined") {
 
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d");
+  const scale = Math.min(3, window.devicePixelRatio || 1); // sharp on dense screens
+  canvas.width = W * scale;
+  canvas.height = H * scale;
+  const art = new Image(); // the printed playfield; until it has loaded the plain board colour shows
+  art.src = "assets/playfield.svg";
+  const calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const trail = []; // last ball positions
+  let popups = []; // floating "+100"
+  let shownScore = 0;
   const scoreEl = document.getElementById("score");
   const bestEl = document.getElementById("best");
   const ballsEl = document.getElementById("balls");
@@ -376,6 +385,9 @@ if (typeof document !== "undefined") {
     endRound();
     state = createState();
     paused = false;
+    trail.length = 0;
+    popups = [];
+    shownScore = 0;
     releaseAll();
     startRound();
   }
@@ -389,65 +401,220 @@ if (typeof document !== "undefined") {
     ctx.stroke();
   }
 
-  function disc(x, y, r, color, hollow) {
+  function circle(x, y, r, fill) {
     ctx.beginPath();
-    ctx.arc(x, y, hollow ? r - 1 : r, 0, Math.PI * 2);
-    if (hollow) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = color;
-      ctx.fill();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+
+  // A lit sphere or dome: highlight at the upper left.
+  function shaded(x, y, r, light, dark) {
+    const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+    g.addColorStop(0, light);
+    g.addColorStop(1, dark);
+    circle(x, y, r, g);
+  }
+
+  function glow(color, blur) {
+    ctx.shadowColor = color;
+    ctx.shadowBlur = blur * scale;
+  }
+
+  function drawRails() {
+    for (const [color, width, dy] of [["rail-dark", 7, 1.5], ["rail", 4.5, 0], ["rail-light", 1.2, -0.8]]) {
+      for (const w of WALLS) line({ x1: w.x1, y1: w.y1 + dy, x2: w.x2, y2: w.y2 + dy }, PAL[color], width);
     }
+    for (const w of WALLS) for (const [x, y] of [[w.x1, w.y1], [w.x2, w.y2]]) shaded(x, y, 3.5, PAL["rail-light"], PAL["rail-dark"]); // posts
+  }
+
+  function drawSlings() {
+    SLINGS.forEach((s, i) => {
+      const hit = state.cooldown.slings[i] > 0;
+      const bx = (s.x1 + s.x2) / 2 + (i ? 10 : -10); // back corner of the plastic, on the wall side
+      const by = (s.y1 + s.y2) / 2 + 7;
+      ctx.beginPath();
+      ctx.moveTo(s.x1, s.y1);
+      ctx.lineTo(s.x2, s.y2);
+      ctx.lineTo(bx, by);
+      ctx.closePath();
+      ctx.globalAlpha = hit ? 0.95 : 0.6;
+      ctx.fillStyle = PAL.sling;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      if (hit) glow(PAL.lamp, 14);
+      line(s, hit ? PAL.lamp : PAL["rail-light"], hit ? 12 : SLING_R * 2);
+      ctx.shadowBlur = 0;
+      line(s, PAL.sling, 3);
+      for (const [x, y] of [[s.x1, s.y1], [s.x2, s.y2]]) shaded(x, y, 5, PAL["rail-light"], PAL["rail-dark"]);
+    });
+  }
+
+  function drawBumpers() {
+    BUMPERS.forEach((b, i) => {
+      const hit = state.cooldown.bumpers[i] > 0.15;
+      circle(b.x + 3, b.y + 4, b.r, PAL.overlay); // shadow
+      shaded(b.x, b.y, b.r, PAL["rail-light"], PAL["rail-dark"]); // metal skirt
+      if (hit) glow(PAL.lamp, 24);
+      shaded(b.x, b.y, b.r - 4, hit ? PAL["rail-light"] : PAL["bumper-light"], hit ? PAL.lamp : PAL.bumper);
+      ctx.shadowBlur = 0;
+      ctx.beginPath(); // star on the cap
+      for (let k = 0; k < 10; k++) {
+        const a = -Math.PI / 2 + (k * Math.PI) / 5;
+        const r = k % 2 ? 4 : 10;
+        ctx.lineTo(b.x + r * Math.cos(a), b.y + r * Math.sin(a));
+      }
+      ctx.closePath();
+      ctx.fillStyle = hit ? PAL.bumper : PAL["rail-light"];
+      ctx.fill();
+    });
+  }
+
+  function drawTargets() {
+    TARGETS.forEach((t, i) => {
+      const down = state.targets[i];
+      circle(t.x, t.y, t.r + 1.5, PAL["rail-dark"]);
+      if (down) {
+        circle(t.x, t.y, 3, PAL.lamp);
+        return;
+      }
+      glow(PAL.target, 8);
+      shaded(t.x, t.y, t.r, PAL["rail-light"], PAL.target);
+      ctx.shadowBlur = 0;
+    });
+  }
+
+  function drawFlippers() {
+    state.flippers.forEach((f, i) => {
+      const { x, y } = FLIPPERS[i];
+      const bat = (base, end, color) => { // tapered bat: wide at the pivot, narrower at the tip
+        const tx = FLIPPER_LEN;
+        ctx.beginPath();
+        ctx.arc(0, 0, base, Math.PI / 2, -Math.PI / 2);
+        ctx.arc(tx, 0, end, -Math.PI / 2, Math.PI / 2);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+      };
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(f.angle);
+      if (f.up) glow(PAL.flipper, 12);
+      bat(FLIPPER_R + 3, FLIPPER_R, PAL["rail-light"]); // rubber ring
+      ctx.shadowBlur = 0;
+      bat(FLIPPER_R, FLIPPER_R - 3, PAL.flipper);
+      line({ x1: 4, y1: 0, x2: FLIPPER_LEN - 8, y2: 0 }, PAL["flipper-light"], 2);
+      ctx.restore();
+      shaded(x, y, 5, PAL["rail-light"], PAL["rail-dark"]);
+    });
+  }
+
+  // Lamps running up both sides of the table.
+  function drawLamps(now) {
+    const step = calm ? 0 : Math.floor(now / 160);
+    for (let k = 0; k < 15; k++) {
+      const on = (k + step) % 3 === 0;
+      if (on) glow(PAL.lamp, 8);
+      for (const x of [4.5, 355.5]) circle(x, 90 + k * 29, 2.2, on ? PAL.lamp : PAL["rail-dark"]);
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  function drawPlunger() {
+    const launch = state.phase === "launch";
+    const pull = launch ? 9 * plungePower(state) : 0;
+    ctx.strokeStyle = PAL.rail;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); // spring under the lane floor
+    for (let k = 0; k <= 6; k++) ctx.lineTo(k % 2 ? 342 : 330, 527 + pull * 0.3 + (k * (11 - pull * 0.3)) / 6);
+    ctx.stroke();
+    if (!launch) return;
+    const power = plungePower(state);
+    for (let k = 0; k < 10; k++) { // power meter
+      const lit = power * 10 > k;
+      if (lit) glow(PAL.lamp, 8);
+      ctx.fillStyle = lit ? (k > 6 ? PAL.flipper : PAL.lamp) : PAL["rail-dark"];
+      ctx.fillRect(304, 512 - k * 10, 11, 7);
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  function drawBall() {
+    const { x, y } = state.ball;
+    if (state.phase === "play" && !paused) trail.push({ x, y });
+    else if (state.phase !== "play") trail.length = 0;
+    while (trail.length > 7) trail.shift();
+    if (!calm) trail.forEach((p, k) => {
+      ctx.globalAlpha = k * 0.04;
+      circle(p.x, p.y, BALL_R * (0.4 + k * 0.08), PAL.ball);
+    });
+    ctx.globalAlpha = 1;
+    circle(x + 3, y + 4, BALL_R, PAL.overlay); // shadow
+    shaded(x, y, BALL_R, PAL.ball, PAL["ball-dark"]); // chrome
+    circle(x - 3.5, y - 4, 2.2, PAL.ball);
+  }
+
+  function neon(text, y, size, color) {
+    ctx.textAlign = "center";
+    ctx.font = `italic 900 ${size}px "Arial Black", Arial, sans-serif`;
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = PAL["rail-dark"];
+    ctx.strokeText(text, W / 2, y);
+    glow(color, 16);
+    ctx.fillStyle = color;
+    ctx.fillText(text, W / 2, y);
+    ctx.shadowBlur = 0;
+  }
+
+  function drawPopups(dt) {
+    if (state.score > shownScore) popups.push({ x: state.ball.x, y: state.ball.y - 16, n: state.score - shownScore, age: 0 });
+    shownScore = state.score;
+    popups = popups.filter((p) => p.age < 0.8);
+    ctx.textAlign = "center";
+    ctx.font = 'bold 15px "Arial Black", Arial, sans-serif';
+    for (const p of popups) {
+      ctx.globalAlpha = 1 - p.age / 0.8;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = PAL["rail-dark"];
+      const px = Math.min(W - 24, Math.max(24, p.x));
+      ctx.strokeText(`+${p.n}`, px, p.y - p.age * 30);
+      ctx.fillStyle = PAL.lamp;
+      ctx.fillText(`+${p.n}`, px, p.y - p.age * 30);
+      if (!paused) p.age += dt;
+    }
+    ctx.globalAlpha = 1;
   }
 
   function overlay(title, hint) {
     ctx.fillStyle = PAL.overlay;
     ctx.fillRect(0, 0, W, H);
+    neon(title, H / 2 - 8, 34, PAL.lamp);
     ctx.fillStyle = PAL.text;
-    ctx.textAlign = "center";
-    ctx.font = "30px Georgia, serif";
-    ctx.fillText(title, W / 2, H / 2 - 8);
-    ctx.font = "16px Georgia, serif";
+    ctx.font = "16px Arial, sans-serif";
     ctx.fillText(hint, W / 2, H / 2 + 24);
   }
 
-  function draw() {
-    ctx.clearRect(0, 0, W, H);
+  function draw(now = 0, dt = 0) {
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.lineCap = "round";
-    for (const w of WALLS) line(w, PAL.wall, 3);
-    SLINGS.forEach((s, i) => line(s, PAL.sling, state.cooldown.slings[i] > 0 ? 12 : SLING_R * 2));
-    BUMPERS.forEach((b, i) => {
-      const hit = state.cooldown.bumpers[i] > 0.15;
-      disc(b.x, b.y, b.r, PAL.bumper);
-      disc(b.x, b.y, b.r - 8, hit ? PAL.ball : PAL.board);
-      if (hit) disc(b.x, b.y, b.r + 6, PAL.bumper, true);
-    });
-    TARGETS.forEach((t, i) => disc(t.x, t.y, t.r, PAL.target, state.targets[i]));
-    state.flippers.forEach((f, i) => {
-      const tip = flipperTip(i, f.angle);
-      line({ x1: FLIPPERS[i].x, y1: FLIPPERS[i].y, x2: tip.x, y2: tip.y }, PAL.flipper, FLIPPER_R * 2);
-    });
-    if (state.phase !== "over") disc(state.ball.x, state.ball.y, BALL_R, PAL.ball);
-    if (state.phase === "launch") { // plunger power bar, left of the lane
-      ctx.strokeStyle = PAL.muted;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(308.5, 420.5, 8, 100);
-      ctx.fillStyle = PAL.accent;
-      const h = 100 * plungePower(state);
-      ctx.fillRect(309, 520 - h, 7, h);
-    }
-    if (state.bonusFlash > 0) {
-      ctx.fillStyle = PAL.accent;
-      ctx.textAlign = "center";
-      ctx.font = "22px Georgia, serif";
-      ctx.fillText(`Target bonus +${SCORE.bonus}`, CENTER_X, 300);
-    }
+    ctx.fillStyle = PAL.board;
+    ctx.fillRect(0, 0, W, H);
+    if (art.complete && art.naturalWidth) ctx.drawImage(art, 0, 0, W, H);
+    drawLamps(now);
+    drawPlunger();
+    drawRails();
+    drawSlings();
+    drawTargets();
+    drawBumpers();
+    drawFlippers();
+    if (state.phase !== "over") drawBall();
+    drawPopups(dt);
+    if (state.bonusFlash > 0) neon(`BONUS ${SCORE.bonus}!`, 292, 26, PAL.target);
     scoreEl.textContent = state.score;
     ballsEl.textContent = state.ballsLeft;
-    if (state.phase === "over") overlay("Game over", `${state.score} points · R or tap`);
-    else if (paused) overlay("Paused", "P or tap to continue");
+    if (state.phase === "over") overlay("GAME OVER", `${state.score} points · R or tap`);
+    else if (paused) overlay("PAUSED", "P or tap to continue");
   }
 
   // --- How to play: shown on the first visit, then from the button or with "?" ---
@@ -597,7 +764,7 @@ if (typeof document !== "undefined") {
       acc = 0;
     }
     saveBest();
-    draw();
+    draw(now, elapsed);
     requestAnimationFrame(frame);
   }
   try { if (localStorage.getItem(helpKey) !== "1") showHelp(); } catch (e) { showHelp(); } // first visit

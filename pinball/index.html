@@ -9,9 +9,15 @@
 </head>
 <body>
   <main>
-    <h1>Pinball</h1>
-    <p>Score: <span id="score">0</span> · Best: <span id="best">0</span> · Balls: <span id="balls">3</span></p>
-    <canvas id="game" width="360" height="540" aria-label="Pinball table"></canvas>
+    <div class="cabinet">
+      <h1><img src="assets/backglass.svg" width="360" height="110" alt="Pinball"></h1>
+      <div class="dmd">
+        <p>Score<span id="score">0</span></p>
+        <p>Best<span id="best">0</span></p>
+        <p>Balls<span id="balls">3</span></p>
+      </div>
+      <canvas id="game" width="360" height="540" aria-label="Pinball table"></canvas>
+    </div>
     <div class="bar touch-only">
       <button id="btn-plunge" type="button">Plunge</button>
       <button id="btn-pause" type="button">Pause</button>

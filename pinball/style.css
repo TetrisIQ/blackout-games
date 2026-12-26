@@ -1,3 +1,11 @@
+/* The table itself: fixed arcade colours, like a real cabinet. The page around it follows the theme. */
+:root {
+  --t-board: #14104a; --t-text: #ffffff; --t-accent: #ffd23f; --t-overlay: rgba(6, 4, 26, 0.6);
+  --t-rail-dark: #232748; --t-rail: #9fb0d0; --t-rail-light: #f4f7ff; --t-ball: #ffffff; --t-ball-dark: #4d586e;
+  --t-flipper: #ff2e63; --t-flipper-light: #ff9ab4; --t-bumper: #c0146a; --t-bumper-light: #ff7ac0;
+  --t-target: #39e75f; --t-sling: #ff9a1f; --t-lamp: #ffe45c;
+}
+
 /* Theme: follows the kit portal (it sets data-theme on the page); without it the saved kit choice or the system. */
 :root {
   color-scheme: light;
@@ -5,7 +13,6 @@
   --border: rgba(32, 31, 29, 0.28);
   --board: #fbfaf8; --line: rgba(32, 31, 29, 0.1); --cell-a: #f4f2ee; --cell-b: #e8e5df;
   --overlay: rgba(243, 242, 242, 0.86);
-  --wall: #5b6470; --ball: #3d4451; --flipper: #c0392b; --bumper: #2980b9; --target: #2e8b57; --sling: #b68235;
 }
 
 :root[data-theme=dark] {
@@ -14,7 +21,6 @@
   --border: rgba(236, 232, 225, 0.28);
   --board: #100f0e; --line: rgba(236, 232, 225, 0.08); --cell-a: #1d1c1a; --cell-b: #151412;
   --overlay: rgba(26, 25, 23, 0.84);
-  --wall: #9aa4b2; --ball: #e6e9ee; --flipper: #e74c3c; --bumper: #3498db; --target: #2ecc71; --sling: #d6a04c;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -24,7 +30,6 @@
     --border: rgba(236, 232, 225, 0.28);
     --board: #100f0e; --line: rgba(236, 232, 225, 0.08); --cell-a: #1d1c1a; --cell-b: #151412;
     --overlay: rgba(26, 25, 23, 0.84);
-    --wall: #9aa4b2; --ball: #e6e9ee; --flipper: #e74c3c; --bumper: #3498db; --target: #2ecc71; --sling: #d6a04c;
   }
 }
 
@@ -71,9 +76,59 @@ p {
 canvas {
   display: block;
   margin: 0 auto;
-  background: var(--board);
-  border: 2px solid var(--border);
+  background: var(--t-board);
   touch-action: none;
+}
+
+/* Cabinet: side walls, chrome trim, backglass and score display around the playfield. */
+.cabinet {
+  --table-w: min(84vw, 40vh, 320px);
+  --table-w: min(84vw, 40dvh, 320px);
+  width: calc(var(--table-w) + 24px);
+  margin: 0 auto;
+  padding: 8px;
+  border: 4px solid #c9d3ea;
+  border-color: #eef2fc #8d99b8 #6b7696 #c9d3ea;
+  border-radius: 18px 18px 10px 10px;
+  background: repeating-linear-gradient(135deg, #2a0d52 0 14px, #45106b 14px 28px);
+  box-shadow: 0 0 0 2px #232748, 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+.cabinet h1 {
+  margin: 0;
+  line-height: 0;
+}
+
+.cabinet img {
+  width: 100%;
+  height: auto;
+  border-radius: 10px 10px 0 0;
+}
+
+.dmd {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 4px 0;
+  padding: 3px 10px;
+  background: radial-gradient(circle, #2a1400 1px, #0b0500 1.6px) 0 0 / 4px 4px;
+  border: 1px solid #000;
+  border-radius: 4px;
+}
+
+.dmd p {
+  margin: 0;
+  color: #b9823a;
+  font: 700 0.6rem/1.2 Arial, sans-serif;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.dmd span {
+  display: block;
+  color: #ffb52e;
+  font: 700 1.15rem/1.2 "Courier New", monospace;
+  text-shadow: 0 0 6px #ff8a00;
 }
 
 .hint {
@@ -131,10 +186,11 @@ button:disabled {
 }
 
 canvas {
-  width: min(94vw, 42vh, 300px);
-  width: min(94vw, 42dvh, 300px);
+  width: var(--table-w);
   height: auto;
   aspect-ratio: 2 / 3;
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px #c9d3ea, 0 0 0 4px #232748;
 }
 
 .bar {
@@ -190,7 +246,7 @@ canvas {
   gap: 4px;
   margin: 10px 0;
   font-size: 1.7rem;
-  background: var(--board);
+  background: var(--t-board);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 8px;
@@ -225,11 +281,11 @@ canvas {
   flex: 1;
 }
 
-#help-body .flip { color: var(--flipper); }
-#help-body .ball { color: var(--ball); }
-#help-body .bumper { color: var(--bumper); }
-#help-body .target { color: var(--target); }
-#help-body .sling { color: var(--sling); }
+#help-body .flip { color: var(--t-flipper); }
+#help-body .ball { color: var(--t-ball); }
+#help-body .bumper { color: var(--t-bumper); }
+#help-body .target { color: var(--t-target); }
+#help-body .sling { color: var(--t-sling); }
 
 #help-body kbd {
   font: inherit;
@@ -239,4 +295,16 @@ canvas {
   border-radius: 4px;
   padding: 0 5px;
   background: var(--surface);
+}
+
+/* Short phone screens: drop the marquee and hint so the table and buttons fit without scrolling. */
+@media (max-height: 700px) and (pointer: coarse), (max-height: 700px) and (max-width: 640px) {
+  .cabinet h1,
+  main > p.hint.touch-only {
+    display: none;
+  }
+
+  main > p {
+    margin: 4px 0 0;
+  }
 }
