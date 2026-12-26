@@ -1314,6 +1314,7 @@ if (typeof document !== "undefined") {
     setPaused(true);
     helpPage(0);
     helpEl("help").hidden = false;
+    document.querySelector("main").inert = true; // keep Tab and clicks inside the dialog
     helpEl("help-next").focus();
   }
 
@@ -1325,6 +1326,7 @@ if (typeof document !== "undefined") {
   function closeHelp() {
     helpOpen = false;
     helpEl("help").hidden = true;
+    document.querySelector("main").inert = false;
     if (pausedByHelp) paused = false;
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // Space is the plunger again
     try { localStorage.setItem(helpKey, "1"); } catch (e) { /* storage blocked */ }
@@ -1470,7 +1472,12 @@ if (typeof document !== "undefined") {
     const key = keyName(e);
     if (KEYS[key]) release(KEYS[key], key);
   });
-  window.addEventListener("blur", releaseAll);
+  // Losing focus lets go of everything; a charging plunger is cancelled, not fired.
+  window.addEventListener("blur", () => {
+    releaseAll();
+    state.charging = false;
+    state.charge = 0;
+  });
 
   // Touch / mouse: each half of the table holds one flipper (several fingers at once), a tap continues or restarts.
   canvas.addEventListener("pointerdown", (e) => {
@@ -1495,8 +1502,7 @@ if (typeof document !== "undefined") {
   }
   document.getElementById("btn-pause").addEventListener("click", () => setPaused(!paused));
   document.getElementById("btn-restart").addEventListener("click", restart);
-  window.addEventListener("pagehide", endRound);
-  window.addEventListener("pageshow", (e) => { if (e.persisted && !round && state.phase !== "over") startRound(); });
+  window.addEventListener("pagehide", (e) => { if (!e.persisted) endRound(); }); // kept in the back-forward cache: the round goes on
   document.addEventListener("visibilitychange", () => { if (document.hidden) setPaused(true); });
 
   // --- Loop: fixed timestep with an accumulator ---

@@ -6,6 +6,9 @@
   --t-target: #39e75f; --t-sling: #ff9a1f; --t-lamp: #ffe45c;
   --t-deck: #3b1a78; --t-deck-edge: #35e0ff; --t-pad: #5dffb0; --t-hole: #05010f;
   --t-cab: #2a0d52; --t-cab-light: #4a1673;
+  --t-trim: #c9d3ea; --t-trim-light: #eef2fc; --t-trim-mid: #8d99b8; --t-trim-dark: #6b7696; --t-shadow: rgba(0, 0, 0, 0.45);
+  --t-dmd: #0b0500; --t-dmd-dot: #2a1400; --t-dmd-edge: #000; --t-dmd-label: #b9823a; --t-dmd-digit: #ffb52e; --t-dmd-glow: #ff8a00;
+  --t-veil: rgba(0, 0, 0, 0.55);
 }
 
 /* Theme: follows the kit portal (it sets data-theme on the page); without it the saved kit choice or the system. */
@@ -84,7 +87,6 @@ canvas {
 /* Cabinet: the backbox (marquee and score display) stands at the far end of the tilted table. */
 .cabinet {
   --table-w: min(98vw, 53vh, 500px);
-  --table-w: min(98vw, 53dvh, 500px);
   width: var(--table-w);
   margin: 0 auto;
 }
@@ -95,11 +97,11 @@ canvas {
   width: 68%;
   margin: 0 auto;
   padding: 7px 7px 4px;
-  background: linear-gradient(100deg, #2a0d52, #4a1673 45%, #2a0d52);
+  background: linear-gradient(100deg, var(--t-cab), var(--t-cab-light) 45%, var(--t-cab));
   border: 3px solid;
-  border-color: #eef2fc #8d99b8 #6b7696 #c9d3ea;
+  border-color: var(--t-trim-light) var(--t-trim-mid) var(--t-trim-dark) var(--t-trim);
   border-radius: 14px 14px 4px 4px;
-  box-shadow: 0 10px 14px rgba(0, 0, 0, 0.45), 0 0 0 1px #232748;
+  box-shadow: 0 10px 14px var(--t-shadow), 0 0 0 1px var(--t-rail-dark);
 }
 
 .cabinet h1 {
@@ -119,14 +121,14 @@ canvas {
   gap: 8px;
   margin: 4px 0;
   padding: 3px 8px;
-  background: radial-gradient(circle, #2a1400 1px, #0b0500 1.6px) 0 0 / 4px 4px;
-  border: 1px solid #000;
+  background: radial-gradient(circle, var(--t-dmd-dot) 1px, var(--t-dmd) 1.6px) 0 0 / 4px 4px;
+  border: 1px solid var(--t-dmd-edge);
   border-radius: 4px;
 }
 
 .dmd p {
   margin: 0;
-  color: #b9823a;
+  color: var(--t-dmd-label);
   font: 700 0.6rem/1.2 Arial, sans-serif;
   letter-spacing: 0.15em;
   text-transform: uppercase;
@@ -134,9 +136,9 @@ canvas {
 
 .dmd span {
   display: block;
-  color: #ffb52e;
+  color: var(--t-dmd-digit);
   font: 700 1.05rem/1.2 "Courier New", monospace;
-  text-shadow: 0 0 6px #ff8a00;
+  text-shadow: 0 0 6px var(--t-dmd-glow);
 }
 
 .hint {
@@ -216,7 +218,7 @@ canvas {
   display: grid;
   place-items: center;
   padding: 12px;
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--t-veil);
 }
 
 #help[hidden] {
@@ -307,7 +309,6 @@ canvas {
 @media (pointer: coarse) {
   .cabinet {
     --table-w: min(98vw, 49vh, 500px);
-    --table-w: min(98vw, 49dvh, 500px);
   }
 }
 
@@ -324,7 +325,6 @@ canvas {
 
   .cabinet {
     --table-w: min(98vw, 53vh, 500px);
-    --table-w: min(98vw, 53dvh, 500px);
   }
 
   .backbox {
@@ -337,5 +337,18 @@ canvas {
 
   .dmd p {
     letter-spacing: 0.05em;
+  }
+}
+
+/* Where the browser knows dvh (the visible height on phones), use it instead of vh. */
+@supports (height: 1dvh) {
+  .cabinet { --table-w: min(98vw, 53dvh, 500px); }
+
+  @media (pointer: coarse) {
+    .cabinet { --table-w: min(98vw, 49dvh, 500px); }
+  }
+
+  @media (max-height: 700px) and (pointer: coarse), (max-height: 700px) and (max-width: 640px) {
+    .cabinet { --table-w: min(98vw, 53dvh, 500px); }
   }
 }
