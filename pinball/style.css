@@ -303,6 +303,14 @@ canvas {
   background: var(--surface);
 }
 
+/* Touch screens need room for the buttons under the table. */
+@media (pointer: coarse) {
+  .cabinet {
+    --table-w: min(98vw, 49vh, 500px);
+    --table-w: min(98vw, 49dvh, 500px);
+  }
+}
+
 /* Short phone screens: drop the marquee and hint so the table and buttons fit without scrolling. */
 @media (max-height: 700px) and (pointer: coarse), (max-height: 700px) and (max-width: 640px) {
   .cabinet h1,
