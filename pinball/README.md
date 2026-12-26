@@ -1,0 +1,25 @@
+# Pinball
+
+Ein Flippertisch mit zwei Flippern, drei Kugeln, Bumpern, Slingshots und zwei Zielreihen.
+
+## Steuerung
+- A / Pfeil links: linker Flipper; L / Pfeil rechts: rechter Flipper
+- Leertaste: halten lädt den Abschuss (bis 1,2 s), loslassen schießt
+- P: Pause, R: Neustart, ?: Anleitung
+- Touch: linke bzw. rechte Tischhälfte halten (Flipper), Button „Plunge“; Tippen auf den Tisch setzt nach Pause fort bzw. startet nach Game over neu
+
+## Regeln
+- Bumper 100 Punkte, Ziel 250, Slingshot 50. Alle sechs Ziele umgeworfen: +1000, danach stehen sie wieder.
+- Fällt die Kugel zwischen den Flippern hindurch, ist eine von 3 Kugeln verloren.
+- Rollt die Kugel zurück in die Abschussbahn, liegt sie wieder am Abschuss (ohne Verlust).
+- Sicherheitsnetz: liegt die Kugel 1 s still, bekommt sie einen Stoß zur Mitte, nach 3 s kommt sie zurück zum Abschuss. Auf einem gehaltenen Flipper darf sie bis zu 8 s ruhen.
+- Highscore in `localStorage` (`pinball:best`).
+
+## Anleitung
+Beim ersten Öffnen erscheint eine kurze Anleitung (3 Seiten). Das Spiel wartet solange. „Skip“, Esc oder „Let's play“ schließen sie (`localStorage`, Schlüssel `pinball:help`); erneut mit „How to play“ oder `?`.
+
+## Darstellung
+Folgt dem hellen/dunklen Theme von kit; skaliert auf Handy-Displays und pausiert, wenn die Seite in den Hintergrund geht.
+
+## Tests
+    node --test pinball/test/*.test.js

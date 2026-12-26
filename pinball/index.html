@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pinball</title>
+  <script>!function(){var r=document.documentElement;if(r.getAttribute("data-theme"))return;var s=null;try{s=localStorage.getItem("kit-theme")}catch(e){}if(!s&&window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)s="dark";r.setAttribute("data-theme",s||"light");r.setAttribute("data-theme-auto","")}()</script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Pinball</h1>
+    <p>Score: <span id="score">0</span> · Best: <span id="best">0</span> · Balls: <span id="balls">3</span></p>
+    <canvas id="game" width="360" height="540" aria-label="Pinball table"></canvas>
+    <div class="bar touch-only">
+      <button id="btn-plunge" type="button">Plunge</button>
+      <button id="btn-pause" type="button">Pause</button>
+      <button id="btn-restart" type="button">Restart</button>
+    </div>
+    <p class="hint kbd-hint">A/&larr; L/&rarr; flippers · Space plunger · P pause · R restart · ? how to play</p>
+    <p><button id="btn-help" type="button">How to play</button></p>
+    <p class="hint touch-only">Hold the left or right half of the table for the flippers</p>
+  </main>
+  <div id="help" hidden role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="card">
+      <h2 id="help-title"></h2>
+      <div id="help-body"></div>
+      <p id="help-dots" class="dots"></p>
+      <p class="nav">
+        <button id="help-back" type="button">Back</button>
+        <button id="help-next" type="button">Next</button>
+        <button id="help-close" type="button">Skip</button>
+      </p>
+    </div>
+  </div>
+  <script src="game.js"></script>
+</body>
+</html>
